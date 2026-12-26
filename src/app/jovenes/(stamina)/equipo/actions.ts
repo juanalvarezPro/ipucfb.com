@@ -29,7 +29,7 @@ export async function loginTeam(_: FormState, form: FormData): Promise<FormState
 
 export async function activateTeam(_: FormState, form: FormData): Promise<FormState> {
   const parsed = z
-    .object({ token: z.string().min(20), password: z.string().min(10, "Usa al menos 10 caracteres").max(200) })
+    .object({ token: z.string().min(20), password: z.string().min(4, "Usa al menos 4 letras o números").max(200) })
     .safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
 

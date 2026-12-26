@@ -1,21 +1,49 @@
 "use client";
 
-import type { ComponentProps, ReactNode } from "react";
+import { useId, useState, type ComponentProps, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 import { cn } from "@/lib/cn";
 
 export type FormState = { error?: string; ok?: string };
 
-export function Field({ label, hint, ...props }: { label: string; hint?: string } & ComponentProps<"input">) {
+/** Los campos secretos traen un botón para ver lo que se escribe. */
+export function Field({ label, hint, type, ...props }: { label: string; hint?: string } & ComponentProps<"input">) {
+  const id = useId();
+  const [visible, setVisible] = useState(false);
+  const secret = type === "password";
   return (
-    <label className="block">
-      <span className="mb-1.5 block font-semibold">{label}</span>
-      <input
-        {...props}
-        className="h-13 w-full border-2 border-coal-line bg-coal px-4 text-lg text-bone placeholder:text-smoke/60 focus:border-coin focus:outline-none"
-      />
-      {hint && <span className="mt-1 block text-sm text-smoke">{hint}</span>}
-    </label>
+    <div>
+      <label htmlFor={id} className="mb-1.5 block font-semibold">
+        {label}
+      </label>
+      <div className="relative">
+        <input
+          {...props}
+          id={id}
+          type={secret && visible ? "text" : type}
+          aria-describedby={hint && `${id}-hint`}
+          className={cn(
+            "h-13 w-full border-2 border-coal-line bg-coal px-4 text-lg text-bone placeholder:text-smoke/60 focus:border-coin focus:outline-none",
+            secret && "pe-24",
+          )}
+        />
+        {secret && (
+          <button
+            type="button"
+            aria-controls={id}
+            onClick={() => setVisible(!visible)}
+            className="absolute inset-y-0 end-0 min-w-20 cursor-pointer px-4 font-semibold text-bone underline underline-offset-4 hover:text-coin"
+          >
+            {visible ? "Ocultar" : "Ver"}
+          </button>
+        )}
+      </div>
+      {hint && (
+        <span id={`${id}-hint`} className="mt-1 block text-sm text-smoke">
+          {hint}
+        </span>
+      )}
+    </div>
   );
 }
 
