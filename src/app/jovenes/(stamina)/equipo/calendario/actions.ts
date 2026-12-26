@@ -3,19 +3,35 @@
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { refresh } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { FormState } from "@/components/stamina/form";
 import { TYPE_LABEL } from "@/config/stamina";
 import { getPrisma } from "@/lib/prisma";
-import { requireTeam } from "@/lib/stamina/session";
+import { closeCalendar, closeSession, openCalendar, requireReviewer } from "@/lib/stamina/session";
 import { fromLocalInput } from "@/lib/stamina/time";
 
 const id = z.string().min(1).max(60);
 const text = (max: number) => z.string().trim().max(max, `Máximo ${max} letras`).transform((v) => v || null);
 
+export async function enterCalendar(_: FormState, form: FormData): Promise<FormState> {
+  const email = z.email().safeParse(String(form.get("email")).trim().toLowerCase());
+  if (!email.success) return { error: "Escribe tu correo completo" };
+  const member = await getPrisma().youthTeamMember.findUnique({ where: { email: email.data }, select: { id: true } });
+  if (!member) return { error: "Ese correo no está en el equipo. Revisa que sea el mismo que le diste a Juan." };
+  await openCalendar(member.id);
+  redirect("/jovenes/equipo/calendario");
+}
+
+export async function leaveCalendar() {
+  await closeCalendar();
+  await closeSession("team");
+  redirect("/jovenes/equipo/calendario");
+}
+
 /** Mi check sobre un evento. `vote: null` lo quita. */
 export async function reviewEvent(eventId: string, vote: "OK" | "CHANGE" | null, note = ""): Promise<FormState> {
-  const { id: teamId } = await requireTeam();
+  const { id: teamId } = await requireReviewer();
   const parsed = z.object({ eventId: id, vote: z.enum(["OK", "CHANGE"]).nullable(), note: text(600) }).safeParse({ eventId, vote, note });
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const d = parsed.data;
@@ -36,7 +52,7 @@ export async function reviewEvent(eventId: string, vote: "OK" | "CHANGE" | null,
 
 /** «Todo el mes me sirve»: solo marca lo que no he revisado, sin pisar mis comentarios. */
 export async function approveAll(eventIds: string[]): Promise<FormState> {
-  const { id: teamId } = await requireTeam();
+  const { id: teamId } = await requireReviewer();
   const ids = z.array(id).max(60).parse(eventIds);
   await getPrisma().youthEventReview.createMany({
     data: ids.map((eventId) => ({ teamId, eventId, vote: "OK" as const })),
@@ -48,14 +64,14 @@ export async function approveAll(eventIds: string[]): Promise<FormState> {
 
 /** Un voto por persona: elegir otra frase mueve el voto. */
 export async function voteMotto(mottoId: string | null): Promise<FormState> {
-  const team = await requireTeam();
+  const team = await requireReviewer();
   await getPrisma().youthTeamMember.update({ where: { id: team.id }, data: { mottoId: id.nullable().parse(mottoId) } });
   refresh();
   return { ok: "Voto guardado" };
 }
 
 export async function addMotto(form: FormData): Promise<FormState> {
-  const team = await requireTeam();
+  const team = await requireReviewer();
   const parsed = z
     .object({ phrase: z.string().trim().min(3, "Escribe la frase").max(80, "Máximo 80 letras"), verse: text(60) })
     .safeParse(Object.fromEntries(form));
@@ -88,7 +104,7 @@ const proposal = z.object({
 });
 
 export async function saveProposal(form: FormData): Promise<FormState> {
-  const team = await requireTeam();
+  const team = await requireReviewer();
   const parsed = proposal.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const { id: eventId, version, ...d } = parsed.data;

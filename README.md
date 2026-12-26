@@ -27,7 +27,7 @@ pero el formulario solo guarda/avisa cuando esas variables están configuradas.
 |---|---|
 | `/jovenes/entrar`, `/jovenes/cuenta` | Cuenta del joven (WhatsApp + PIN), saldo, mapa del año y tienda |
 | `/jovenes/equipo` | Panel del equipo: llegadas en vivo, cronograma editable, jóvenes y STAMS |
-| `/jovenes/equipo/calendario` | Propuesta del año: cada quien da su check, comenta, edita y vota el lema |
+| `/jovenes/equipo/calendario` | Propuesta del año: cada quien da su check, comenta, edita y vota el lema. Se entra solo con el correo (no abre el panel) |
 | `/jovenes/equipo/qr` | Pantalla del QR único. Cambia cada 30 s y se enciende 1 h antes de cada evento |
 | `/jovenes/qr` | A donde lleva el QR: según la hora decide el evento y si llegó temprano |
 

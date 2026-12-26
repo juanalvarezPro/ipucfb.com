@@ -3,9 +3,11 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Loading, StaminaLogo } from "@/components/stamina/brand";
 import { getPrisma } from "@/lib/prisma";
-import { requireTeam } from "@/lib/stamina/session";
+import { currentReviewer } from "@/lib/stamina/session";
 import { LiveRefresh } from "../live-refresh";
+import { leaveCalendar } from "./actions";
 import { Calendar } from "./calendar";
+import { EnterForm } from "./enter-form";
 
 export const metadata: Metadata = { title: "Calendario del equipo" };
 
@@ -15,9 +17,8 @@ function getCalendar() {
     db.youthEvent.findMany({ where: { status: { not: "CANCELLED" } }, orderBy: [{ startsAt: "asc" }, { id: "asc" }] }),
     db.youthEventReview.findMany(),
     db.youthMotto.findMany({ orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
-    // Solo quien ya activó su acceso; nunca el correo ni las claves.
+    // Nunca el correo ni las claves.
     db.youthTeamMember.findMany({
-      where: { passwordHash: { not: null } },
       select: { id: true, name: true, mottoId: true },
       orderBy: { name: "asc" },
     }),
@@ -29,15 +30,32 @@ export type Motto = Awaited<ReturnType<typeof getCalendar>>[2][number];
 export type Member = Awaited<ReturnType<typeof getCalendar>>[3][number];
 
 async function Content() {
-  const me = await requireTeam();
+  const me = await currentReviewer();
+  if (!me) {
+    return (
+      <main className="mx-auto w-full max-w-md px-5 py-12">
+        <h1 className="st-title text-4xl">Calendario del equipo</h1>
+        <p className="mb-8 mt-2 text-lg text-smoke">Escribe tu correo para votar el lema y revisar las propuestas de 2027.</p>
+        <EnterForm />
+      </main>
+    );
+  }
   const [events, reviews, mottos, team] = await getCalendar();
-  return <Calendar me={me.id} events={events} reviews={reviews} mottos={mottos} team={team} />;
+  return (
+    <>
+      <LiveRefresh />
+      <form action={leaveCalendar} className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 px-5 pt-4 text-smoke">
+        Entraste como {me.name}.
+        <button className="min-h-11 cursor-pointer font-semibold text-bone underline underline-offset-4">No soy yo</button>
+      </form>
+      <Calendar me={me.id} events={events} reviews={reviews} mottos={mottos} team={team} />
+    </>
+  );
 }
 
 export default function CalendarioPage() {
   return (
     <>
-      <LiveRefresh />
       <header className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 pt-6">
         <StaminaLogo className="w-36" />
         <Link href="/jovenes/equipo" className="py-3 font-semibold hover:text-coin">
