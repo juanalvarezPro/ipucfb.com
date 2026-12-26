@@ -65,3 +65,44 @@ export const HOLIDAYS: Record<string, string> = {
   "2027-12-08": "Inmaculada Concepción",
   "2027-12-25": "Navidad",
 };
+
+/**
+ * Paletas que vota el equipo. `colors`: fondo, texto, principal y acento.
+ * Cada una tiene su logo en `public/brand/stamina/paletas/<id>.svg`.
+ */
+export const PALETTES = [
+  {
+    id: "brasa",
+    name: "Brasa",
+    idea: "Fuego y carbón. Es la que usa la página hoy.",
+    colors: [{ name: "Carbón", hex: "#141210" }, { name: "Hueso", hex: "#F5EFE6" }, { name: "Fuego", hex: "#E8541E" }, { name: "Moneda", hex: "#F6B331" }],
+  },
+  {
+    id: "electrica",
+    name: "Eléctrica",
+    idea: "Azul de noche con verde de alto voltaje.",
+    colors: [{ name: "Noche", hex: "#10183A" }, { name: "Hielo", hex: "#F2F5FF" }, { name: "Voltaje", hex: "#4C7DFF" }, { name: "Lima", hex: "#C6F135" }],
+  },
+  {
+    id: "arcade",
+    name: "Arcade",
+    idea: "Máquina de videojuegos: morado, rosado y turquesa.",
+    colors: [{ name: "Uva", hex: "#2B1650" }, { name: "Neblina", hex: "#F6EEFF" }, { name: "Neón", hex: "#FF4F9A" }, { name: "Turquesa", hex: "#35E0D0" }],
+  },
+  {
+    id: "campamento",
+    name: "Campamento",
+    idea: "Bosque, fogata y sol.",
+    colors: [{ name: "Bosque", hex: "#12372A" }, { name: "Crema", hex: "#F7EFD9" }, { name: "Fogata", hex: "#FF7A59" }, { name: "Sol", hex: "#FFD25E" }],
+  },
+  {
+    id: "amanecer",
+    name: "Amanecer",
+    idea: "La única de fondo claro: cielo, tinta y naranja.",
+    colors: [{ name: "Cielo", hex: "#DDEFFA" }, { name: "Tinta", hex: "#12263A" }, { name: "Azul", hex: "#0B6FB8" }, { name: "Naranja", hex: "#F26B21" }],
+  },
+] as const;
+
+/** Para que el equipo pida su idea de logo a la IA que use. */
+export const LOGO_PROMPT =
+  "Diseña un logo para un ministerio juvenil cristiano llamado STAMINA. Significa resistencia: una fe que no se apaga. Estilo: [videojuego, deportivo, urbano…]. Idea central: [llama, batería, corona…]. Máximo tres colores planos, fondo liso, sin degradados. Que se lea en una camiseta y en un ícono pequeño. La palabra debe decir exactamente STAMINA.";

@@ -20,6 +20,7 @@
     "@prisma/adapter-neon": "^6.19.3",
     "@prisma/client": "^6.19.3",
     "@wasapi/js-sdk": "^0.1.38",
+    "aws4fetch": "^1.0.20",
     "lucide-react": "^1.74.0",
     "motion": "^12.43.0",
     "next": "16.4.6",

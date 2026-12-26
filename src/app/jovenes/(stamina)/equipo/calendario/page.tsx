@@ -19,15 +19,17 @@ function getCalendar() {
     db.youthMotto.findMany({ orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
     // Nunca el correo ni las claves.
     db.youthTeamMember.findMany({
-      select: { id: true, name: true, mottoId: true },
+      select: { id: true, name: true, mottoId: true, paletteId: true, logoId: true },
       orderBy: { name: "asc" },
     }),
+    db.youthLogo.findMany({ orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
   ]);
 }
 export type CalendarEvent = Awaited<ReturnType<typeof getCalendar>>[0][number];
 export type Review = Awaited<ReturnType<typeof getCalendar>>[1][number];
 export type Motto = Awaited<ReturnType<typeof getCalendar>>[2][number];
 export type Member = Awaited<ReturnType<typeof getCalendar>>[3][number];
+export type Logo = Awaited<ReturnType<typeof getCalendar>>[4][number];
 
 async function Content() {
   const me = await currentReviewer();
@@ -35,12 +37,12 @@ async function Content() {
     return (
       <main className="mx-auto w-full max-w-md px-5 py-12">
         <h1 className="st-title text-4xl">Calendario del equipo</h1>
-        <p className="mb-8 mt-2 text-lg text-smoke">Escribe tu correo para votar el lema y revisar las propuestas de 2027.</p>
+        <p className="mb-8 mt-2 text-lg text-smoke">Escribe tu correo para votar el lema, los colores y el logo, y revisar las propuestas de 2027.</p>
         <EnterForm />
       </main>
     );
   }
-  const [events, reviews, mottos, team] = await getCalendar();
+  const [events, reviews, mottos, team, logos] = await getCalendar();
   return (
     <>
       <LiveRefresh />
@@ -48,7 +50,7 @@ async function Content() {
         Entraste como {me.name}.
         <button className="min-h-11 cursor-pointer font-semibold text-bone underline underline-offset-4">No soy yo</button>
       </form>
-      <Calendar me={me.id} events={events} reviews={reviews} mottos={mottos} team={team} />
+      <Calendar me={me.id} events={events} reviews={reviews} mottos={mottos} team={team} logos={logos} />
     </>
   );
 }
