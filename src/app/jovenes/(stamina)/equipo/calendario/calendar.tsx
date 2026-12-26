@@ -2,11 +2,11 @@
 
 import { useOptimistic, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import type { FormState } from "@/components/stamina/form";
-import { HOLIDAYS, LOGO_PROMPT, PALETTES, SERIES, TYPE_LABEL } from "@/config/stamina";
+import { HOLIDAYS, LOGO_PROMPT, PALETTES, SERIES, TEAM_DEADLINE, TYPE_LABEL } from "@/config/stamina";
 import { cn } from "@/lib/cn";
 import { formatLong, formatTime, toLocalInput } from "@/lib/stamina/time";
 import { Labeled, Result, control } from "../ui";
-import { addLogo, addMotto, approveAll, removeLogo, reviewEvent, saveProposal, voteLogo, voteMotto, votePalette } from "./actions";
+import { addLogo, addMotto, addNote, approveAll, removeLogo, removeNote, reviewEvent, saveProposal, saveRoles, voteLogo, voteMotto, votePalette } from "./actions";
 import type { CalendarEvent, Logo, Member, Motto, Review } from "./page";
 
 const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
@@ -109,12 +109,6 @@ function ProposalForm({ e, month = 0, done }: { e?: CalendarEvent; month?: numbe
       <Labeled label="Lugar">
         <input className={control} name="place" maxLength={120} defaultValue={e?.place ?? ""} />
       </Labeled>
-      <Labeled label="Predica">
-        <input className={control} name="preacher" maxLength={120} defaultValue={e?.preacher ?? ""} />
-      </Labeled>
-      <Labeled label="Alabanza">
-        <input className={control} name="worship" maxLength={120} defaultValue={e?.worship ?? ""} />
-      </Labeled>
       <Labeled label="Nota o cómo se hace" className="sm:col-span-2">
         <textarea className={cn(control, "min-h-20 py-2")} name="note" maxLength={500} defaultValue={e?.note ?? ""} />
       </Labeled>
@@ -122,20 +116,44 @@ function ProposalForm({ e, month = 0, done }: { e?: CalendarEvent; month?: numbe
   );
 }
 
+const ROLES = [
+  ["preacher", "Predica"],
+  ["host", "Dirige"],
+  ["worship", "Alabanza"],
+  ["cleaning", "Aseo"],
+] as const;
+
+function RolesForm({ e, done }: { e: CalendarEvent; done: () => void }) {
+  const [version] = useState(e.updatedAt.toISOString());
+  return (
+    <SaveForm save={saveRoles} done={done}>
+      <input type="hidden" name="id" value={e.id} />
+      <input type="hidden" name="version" value={version} />
+      {ROLES.map(([key, label]) => (
+        <Labeled key={key} label={label}>
+          <input className={control} name={key} maxLength={120} defaultValue={e[key] ?? ""} placeholder="Nombre o nombres" />
+        </Labeled>
+      ))}
+    </SaveForm>
+  );
+}
+
 type Vote = (vote: Review["vote"] | null, note?: string) => Promise<FormState>;
 
 function EventCard({ e, me, reviews, name, vote }: { e: CalendarEvent; me: string; reviews: Review[]; name: (id: string | null) => string; vote: Vote }) {
-  const [open, setOpen] = useState<"edit" | "change" | null>(null);
+  const [open, setOpen] = useState<"edit" | "change" | "roles" | "note" | null>(null);
   const { state, pending, run } = useSave(() => {});
+  const removal = useSave(() => {});
   const close = () => setOpen(null);
   const mine = reviews.find((r) => r.teamId === me);
   const ok = reviews.filter((r) => r.vote === "OK");
   const stale = isStale(e, mine, me);
+  // En cultos y ReJuv se ve también lo que falta por asignar.
+  const needsRoles = e.type === "CULTO" || e.type === "REJUV";
   const people = [
     ["Responsable", e.lead],
     ["Lugar", e.place],
-    ["Predica", e.preacher],
-    ["Alabanza", e.worship],
+    ...ROLES.map(([key, label]) => [label, e[key] ?? (needsRoles ? "por definir" : null)]),
   ].filter(([, v]) => v);
   const end = lastDay(e);
 
@@ -169,7 +187,7 @@ function EventCard({ e, me, reviews, name, vote }: { e: CalendarEvent; me: strin
           {people.map(([k, v]) => (
             <div key={k} className="contents">
               <dt className="text-ash">{k}</dt>
-              <dd className="font-semibold">{v}</dd>
+              <dd className={v === "por definir" ? "text-rust" : "font-semibold"}>{v}</dd>
             </div>
           ))}
         </dl>
@@ -192,7 +210,40 @@ function EventCard({ e, me, reviews, name, vote }: { e: CalendarEvent; me: strin
         </ul>
       )}
 
+      {e.notes.length > 0 && (
+        <div>
+          <h4 className="text-sm font-bold text-rust">Notas del equipo</h4>
+          <ul className="space-y-1">
+            {e.notes.map((n) => (
+              <li key={n.id} className="whitespace-pre-line">
+                <b>{n.authorId === me ? "Tú" : name(n.authorId)}:</b> {n.text}
+                {n.authorId === me && (
+                  <button
+                    type="button"
+                    disabled={removal.pending}
+                    onClick={() => confirm("¿Borrar esta nota?") && removal.run(() => removeNote(n.id))}
+                    className="ms-2 min-h-11 cursor-pointer text-sm font-semibold underline underline-offset-4"
+                  >
+                    Borrar
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+          {removal.state.error && <Result state={removal.state} />}
+        </div>
+      )}
+
       {open === "edit" && <ProposalForm e={e} done={close} />}
+      {open === "roles" && <RolesForm e={e} done={close} />}
+      {open === "note" && (
+        <SaveForm save={addNote} done={close} label="Guardar nota">
+          <input type="hidden" name="eventId" value={e.id} />
+          <Labeled label="Nota para el equipo" className="sm:col-span-2">
+            <textarea className={cn(control, "min-h-24 py-2")} name="text" maxLength={500} required autoFocus />
+          </Labeled>
+        </SaveForm>
+      )}
       {open === "change" && (
         <SaveForm save={(f) => vote("CHANGE", String(f.get("note")))} done={close}>
           <Labeled label="¿Qué cambiarías?" className="sm:col-span-2">
@@ -214,9 +265,17 @@ function EventCard({ e, me, reviews, name, vote }: { e: CalendarEvent; me: strin
           <button type="button" aria-pressed={mine?.vote === "CHANGE"} onClick={() => setOpen("change")} className={cn(button, mine?.vote === "CHANGE" && "bg-coin")}>
             Cambiaría algo
           </button>
-          <button type="button" onClick={() => setOpen("edit")} className="min-h-11 cursor-pointer px-2 font-semibold underline underline-offset-4">
-            Editar
-          </button>
+          {(
+            [
+              ["roles", "Poner nombres"],
+              ["note", "Agregar nota"],
+              ["edit", "Editar"],
+            ] as const
+          ).map(([form, label]) => (
+            <button key={form} type="button" onClick={() => setOpen(form)} className="min-h-11 cursor-pointer px-2 font-semibold underline underline-offset-4">
+              {label}
+            </button>
+          ))}
           {state.error && <Result state={state} />}
         </div>
       )}
@@ -528,6 +587,7 @@ export function Calendar({
           <b className="text-bone">STAMINA</b> significa resistencia: el aguante para seguir firmes hasta el final. Esta es la propuesta del año. Lee qué
           queremos lograr con cada evento y marca <b className="text-bone">Me sirve</b> o <b className="text-bone">Cambiaría algo</b>.
         </p>
+        <p className="mt-4 inline-block bg-coin px-3 py-2 text-lg font-semibold text-coal">Tienes hasta el {TEAM_DEADLINE} para votar y responder.</p>
         <div className="mt-6 flex items-center">
           <div className="grid flex-1 grid-cols-4 gap-1.5 border-4 border-bone p-1.5 lg:grid-cols-12">
             {MONTHS.map((m, i) => {
