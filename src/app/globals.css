@@ -51,6 +51,18 @@
   --color-paper: #f3f3ee;
   --color-line: #e2e3da;
 
+  /* STAMINA 2027 (cuentas de jóvenes y panel del equipo): píxel, naranja y moneda */
+  --color-coal: #141210;
+  --color-coal-soft: #1e1b18;
+  --color-coal-line: #3a352f;
+  --color-bone: #f5efe6;
+  --color-bone-deep: #e6dccd;
+  --color-smoke: #b4ada4; /* texto suave sobre carbón */
+  --color-ash: #5e554c; /* texto suave sobre hueso */
+  --color-blaze: #e8541e;
+  --color-coin: #f6b331;
+  --color-rust: #c2410c; /* naranja para texto sobre hueso */
+
   --font-sans: var(--font-source-sans), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-oswald), var(--font-source-sans), ui-sans-serif, sans-serif;
 
@@ -184,4 +196,42 @@ a:hover > .marquee {
 a:hover .marquee,
 a:hover .marquee-reverse {
   animation-play-state: paused;
+}
+
+/* ── STAMINA 2027 ── */
+/* Título: Archivo itálica, negra y condensada, como el logo */
+@utility st-title {
+  font-family: var(--font-archivo), "Arial Black", sans-serif;
+  font-style: italic;
+  font-weight: 900;
+  font-stretch: 87.5%;
+  line-height: 1.02;
+  text-transform: uppercase;
+}
+/* Borde de píxel: esquinas mordidas, sin radios */
+@utility st-pixel {
+  --px: 6px;
+  clip-path: polygon(
+    0 var(--px), var(--px) var(--px), var(--px) 0,
+    calc(100% - var(--px)) 0, calc(100% - var(--px)) var(--px), 100% var(--px),
+    100% calc(100% - var(--px)), calc(100% - var(--px)) calc(100% - var(--px)), calc(100% - var(--px)) 100%,
+    var(--px) 100%, var(--px) calc(100% - var(--px)), 0 calc(100% - var(--px))
+  );
+}
+/* La batería del logo se carga por bloques, de izquierda a derecha */
+@utility st-charge {
+  animation: st-charge 0.9s steps(10) both;
+}
+@keyframes st-charge {
+  from { clip-path: inset(0 75% 0 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+@utility st-coin-pop {
+  animation: st-coin-pop 0.9s steps(6) both;
+}
+@keyframes st-coin-pop {
+  0% { transform: translateY(28px) scaleX(1); }
+  40% { transform: translateY(-14px) scaleX(0.1); }
+  70% { transform: translateY(0) scaleX(-1); }
+  100% { transform: translateY(0) scaleX(1); }
 }

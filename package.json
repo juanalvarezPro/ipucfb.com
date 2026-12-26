@@ -10,7 +10,10 @@
     "postinstall": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "test": "node --test tests/*.test.mjs",
+    "jovenes:cronograma": "node --env-file-if-exists=.env scripts/cronograma.mts",
+    "jovenes:equipo": "node --env-file-if-exists=.env scripts/equipo.mts"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.1",
@@ -20,6 +23,7 @@
     "lucide-react": "^1.74.0",
     "motion": "^12.43.0",
     "next": "16.4.6",
+    "qrcode.react": "^4.2.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "server-only": "^0.0.1",

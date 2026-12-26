@@ -110,3 +110,21 @@ export async function syncLeadToWasapi(lead: {
 
   return ok;
 }
+
+/**
+ * Aviso de asistencia por WhatsApp («¡Llegaste! +25 STAMS»). Best-effort.
+ * Queda apagado hasta configurar WASAPI_CHECKIN_TEMPLATE_ID.
+ * Plantilla: {{1}} nombre · {{2}} evento · {{3}} STAMS ganados · {{4}} saldo
+ */
+export async function notifyCheckIn(p: { phone: string; name: string; event: string; earned: number; total: number }) {
+  const template = process.env.WASAPI_CHECKIN_TEMPLATE_ID;
+  if (!template || !hasWasapi()) return;
+  await getClient()
+    .whatsapp.sendTemplate({
+      recipients: p.phone,
+      template_id: template,
+      contact_type: "phone",
+      body_vars: vars(p.name.split(" ")[0], p.event, String(p.earned), String(p.total)),
+    })
+    .catch((e) => console.error("[wasapi] check-in", e));
+}

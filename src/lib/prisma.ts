@@ -6,6 +6,8 @@ const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 function createClient() {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) throw new Error("DATABASE_URL no está configurada");
+  // Postgres local (desarrollo): conexión normal, sin el proxy de Neon.
+  if (new URL(connectionString).hostname === "localhost") return new PrismaClient();
   // Driver serverless de Neon: arranca rápido en funciones de Vercel.
   return new PrismaClient({ adapter: new PrismaNeon({ connectionString }) });
 }

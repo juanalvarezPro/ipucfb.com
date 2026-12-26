@@ -2,17 +2,10 @@
 
 import { z } from "zod";
 import { OPTIONS } from "@/config/youth";
+import { normalizePhone } from "@/lib/phone";
 import { getPrisma } from "@/lib/prisma";
 
 export type RegisterState = { status: "idle" | "ok" | "error"; message?: string; firstName?: string };
-
-/** Celular colombiano (3xx…) → 57…; otro país se acepta con indicativo. */
-function normalizePhone(raw?: string | null): string | null {
-  const digits = (raw ?? "").replace(/\D/g, "");
-  if (/^3\d{9}$/.test(digits)) return `57${digits}`;
-  if (/^\d{11,15}$/.test(digits)) return digits;
-  return null;
-}
 
 function ageOn(birth: Date, at = new Date()) {
   let age = at.getFullYear() - birth.getFullYear();
