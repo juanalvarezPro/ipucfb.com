@@ -1,6 +1,7 @@
 "use client";
 
-import { useOptimistic, useState, useTransition, type FormEvent, type ReactNode } from "react";
+import { useEffect, useOptimistic, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
+import { Eye } from "lucide-react";
 import type { FormState } from "@/components/stamina/form";
 import { HOLIDAYS, LOGO_PROMPT, PALETTES, SERIES, TEAM_DEADLINE, TYPE_LABEL } from "@/config/stamina";
 import { cn } from "@/lib/cn";
@@ -448,10 +449,37 @@ async function uploadLogo(form: FormData): Promise<FormState> {
   return addLogo(form);
 }
 
+/** El logo completo, en grande. Se cierra con el botón, con Esc o tocando afuera. */
+function LogoView({ logo, onClose }: { logo: Logo; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => ref.current?.showModal(), []);
+  return (
+    <dialog
+      ref={ref}
+      aria-label={`Logo: ${logo.title}`}
+      onClose={onClose}
+      onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}
+      className="m-auto w-[min(56rem,calc(100vw-2rem))] max-w-none bg-bone text-coal backdrop:bg-black/80"
+    >
+      <div className={cn("grid place-items-center", logo.authorId ? "bg-white" : "bg-coal p-6")}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={logo.src} alt={`Logo: ${logo.title}`} className="max-h-[70dvh] w-full object-contain" />
+      </div>
+      <div className="flex items-center justify-between gap-4 p-4">
+        <p className="st-title text-2xl wrap-anywhere">{logo.title}</p>
+        <button type="button" onClick={() => ref.current?.close()} className={cn(button, "shrink-0")}>
+          Cerrar
+        </button>
+      </div>
+    </dialog>
+  );
+}
+
 function Logos({ me, logos, team, name }: { me: string; logos: Logo[]; team: Member[]; name: (id: string | null) => string }) {
   const { state, mine, votes, best, toggle } = useVote(me, team, "logoId", voteLogo);
   const [adding, setAdding] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [viewing, setViewing] = useState<Logo | null>(null);
   const removal = useSave(() => {});
   return (
     <section id="logos" className="bg-coal-soft">
@@ -462,14 +490,14 @@ function Logos({ me, logos, team, name }: { me: string; logos: Logo[]; team: Mem
           {logos.map((l) => {
             const chosen = mine === l.id;
             return (
-              <li key={l.id} className="flex flex-col">
+              <li key={l.id} className="relative flex flex-col">
                 <button
                   type="button"
                   aria-pressed={chosen}
                   onClick={() => toggle(l.id)}
                   className={cn("flex w-full grow cursor-pointer flex-col border-4 text-start text-coal", chosen ? "border-coin bg-coin" : "border-bone bg-bone")}
                 >
-                  <span className={cn("grid h-60 w-full place-items-center overflow-hidden", l.authorId ? "bg-white" : "bg-coal p-6")}>
+                  <span className={cn("grid h-60 w-full grid-rows-1 place-items-center overflow-hidden", l.authorId ? "bg-white" : "bg-coal p-6")}>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={l.src} alt={`Logo: ${l.title}`} loading="lazy" className="size-full object-contain" />
                   </span>
@@ -478,6 +506,14 @@ function Logos({ me, logos, team, name }: { me: string; logos: Logo[]; team: Mem
                     <span className="text-sm">{l.authorId ? `Idea de ${name(l.authorId)}` : "El de partida"}</span>
                     <Votes who={votes(l.id)} best={best} chosen={chosen} name={name} />
                   </span>
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Ver en grande: ${l.title}`}
+                  onClick={() => setViewing(l)}
+                  className="absolute end-3 top-3 grid size-12 cursor-pointer place-items-center border-2 border-coal bg-bone text-coal hover:bg-coin"
+                >
+                  <Eye className="size-6" aria-hidden />
                 </button>
                 {l.authorId === me && (
                   <button
@@ -493,6 +529,7 @@ function Logos({ me, logos, team, name }: { me: string; logos: Logo[]; team: Mem
             );
           })}
         </ul>
+        {viewing && <LogoView logo={viewing} onClose={() => setViewing(null)} />}
         {(state.error ?? removal.state.error) && (
           <p role="alert" className="mt-3 font-bold text-coin">
             {state.error ?? removal.state.error}
