@@ -9,7 +9,7 @@ export function ActivateForm({ token }: { token: string }) {
   return (
     <form action={action} className="space-y-5">
       <input type="hidden" name="token" value={token} />
-      <Field label="Contraseña nueva" name="password" type="password" autoComplete="new-password" minLength={10} hint="Mínimo 10 caracteres." required />
+      <Field label="Contraseña nueva" name="password" type="password" autoComplete="new-password" minLength={4} hint="Mínimo 4 letras o números. Evita 1234 y tu nombre." required />
       <FormMessage state={state} />
       <Submit>Entrar al panel</Submit>
     </form>
