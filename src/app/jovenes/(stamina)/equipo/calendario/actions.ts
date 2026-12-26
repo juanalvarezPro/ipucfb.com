@@ -6,8 +6,9 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { FormState } from "@/components/stamina/form";
-import { TYPE_LABEL } from "@/config/stamina";
+import { PALETTES, TYPE_LABEL } from "@/config/stamina";
 import { getPrisma } from "@/lib/prisma";
+import { deleteImage, putImage } from "@/lib/r2";
 import { closeCalendar, closeSession, openCalendar, requireReviewer } from "@/lib/stamina/session";
 import { fromLocalInput } from "@/lib/stamina/time";
 
@@ -70,6 +71,15 @@ export async function voteMotto(mottoId: string | null): Promise<FormState> {
   return { ok: "Voto guardado" };
 }
 
+export async function votePalette(paletteId: string | null): Promise<FormState> {
+  const team = await requireReviewer();
+  const parsed = z.enum(PALETTES.map((p) => p.id)).nullable().safeParse(paletteId);
+  if (!parsed.success) return { error: "Esa paleta ya no está en la lista. Recarga la página." };
+  await getPrisma().youthTeamMember.update({ where: { id: team.id }, data: { paletteId: parsed.data } });
+  refresh();
+  return { ok: "Voto guardado" };
+}
+
 export async function addMotto(form: FormData): Promise<FormState> {
   const team = await requireReviewer();
   const parsed = z
@@ -82,6 +92,47 @@ export async function addMotto(form: FormData): Promise<FormState> {
   await db.youthMotto.create({ data: { ...parsed.data, authorId: team.id } });
   refresh();
   return { ok: "Frase agregada. Ahora puedes votarla." };
+}
+
+export async function voteLogo(logoId: string | null): Promise<FormState> {
+  const team = await requireReviewer();
+  await getPrisma().youthTeamMember.update({ where: { id: team.id }, data: { logoId: id.nullable().parse(logoId) } });
+  refresh();
+  return { ok: "Voto guardado" };
+}
+
+const MAX_LOGOS = 5;
+
+/** El navegador ya la achicó y la pasó a JPG; aquí se comprueba que de verdad lo sea. */
+export async function addLogo(form: FormData): Promise<FormState> {
+  const team = await requireReviewer();
+  const title = z.string().trim().min(3, "Ponle un nombre a tu idea").max(60, "Máximo 60 letras").safeParse(form.get("title"));
+  if (!title.success) return { error: title.error.issues[0].message };
+  const file = form.get("image");
+  if (!(file instanceof File) || file.size === 0) return { error: "Elige la imagen de tu logo" };
+  const bytes = await file.arrayBuffer();
+  const isJpeg = Buffer.from(bytes.slice(0, 3)).toString("hex") === "ffd8ff";
+  if (!isJpeg || bytes.byteLength > 900_000) return { error: "No pudimos leer esa imagen. Prueba con un PNG o un JPG." };
+  const db = getPrisma();
+  if ((await db.youthLogo.count({ where: { authorId: team.id } })) >= MAX_LOGOS) {
+    return { error: `Ya subiste ${MAX_LOGOS} ideas. Quita una para subir otra.` };
+  }
+  const src = await putImage(`logos/${randomUUID()}.jpg`, bytes, "image/jpeg");
+  await db.youthLogo.create({ data: { title: title.data, src, authorId: team.id } });
+  refresh();
+  return { ok: "Logo agregado" };
+}
+
+/** Cada quien quita solo lo suyo. */
+export async function removeLogo(logoId: string): Promise<FormState> {
+  const team = await requireReviewer();
+  const db = getPrisma();
+  const logo = await db.youthLogo.findFirst({ where: { id: id.parse(logoId), authorId: team.id } });
+  if (!logo) return { error: "Solo puedes quitar los logos que subiste tú." };
+  await deleteImage(logo.src);
+  await db.youthLogo.delete({ where: { id: logo.id } });
+  refresh();
+  return { ok: "Logo quitado" };
 }
 
 const localDate = z.string().regex(/^2027-\d{2}-\d{2}T\d{2}:\d{2}$/, "Elige fecha y hora de 2027");

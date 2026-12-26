@@ -2,12 +2,12 @@
 
 import { useOptimistic, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import type { FormState } from "@/components/stamina/form";
-import { HOLIDAYS, SERIES, TYPE_LABEL } from "@/config/stamina";
+import { HOLIDAYS, LOGO_PROMPT, PALETTES, SERIES, TYPE_LABEL } from "@/config/stamina";
 import { cn } from "@/lib/cn";
 import { formatLong, formatTime, toLocalInput } from "@/lib/stamina/time";
 import { Labeled, Result, control } from "../ui";
-import { addMotto, approveAll, reviewEvent, saveProposal, voteMotto } from "./actions";
-import type { CalendarEvent, Member, Motto, Review } from "./page";
+import { addLogo, addMotto, approveAll, removeLogo, reviewEvent, saveProposal, voteLogo, voteMotto, votePalette } from "./actions";
+import type { CalendarEvent, Logo, Member, Motto, Review } from "./page";
 
 const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const TONE: Partial<Record<CalendarEvent["type"], string>> = {
@@ -228,12 +228,37 @@ function EventCard({ e, me, reviews, name, vote }: { e: CalendarEvent; me: strin
 const isStale = (e: CalendarEvent, mine: Review | undefined, me: string) =>
   Boolean(mine && e.editedAt && e.editedById !== me && e.editedAt > mine.updatedAt);
 
+/** Un voto por persona: se pinta al tocarlo y se puede mover o quitar. */
+function useVote(me: string, team: Member[], field: "mottoId" | "paletteId" | "logoId", save: (id: string | null) => Promise<FormState>) {
+  const { state, run } = useSave(() => {});
+  const [mine, setMine] = useOptimistic(team.find((t) => t.id === me)?.[field] ?? null);
+  const votes = (id: string) => team.filter((t) => (t.id === me ? mine : t[field]) === id);
+  const best = Math.max(1, ...team.map((t) => (t.id === me ? mine : t[field])).map((id) => (id ? votes(id).length : 0)));
+  const toggle = (id: string) =>
+    run(() => {
+      const next = mine === id ? null : id;
+      setMine(next);
+      return save(next);
+    });
+  return { state, mine, votes, best, toggle };
+}
+
+function Votes({ who, best, chosen, name }: { who: Member[]; best: number; chosen: boolean; name: (id: string | null) => string }) {
+  return (
+    <>
+      <b className="mt-auto pt-2">
+        {chosen && "Tu voto. "}
+        {who.length} {who.length === 1 ? "voto" : "votos"}
+        {who.length === best && ", va ganando"}
+      </b>
+      {who.length > 0 && <span className="text-sm">{who.map((t) => name(t.id)).join(", ")}</span>}
+    </>
+  );
+}
+
 function Mottos({ me, mottos, team, name }: { me: string; mottos: Motto[]; team: Member[]; name: (id: string | null) => string }) {
   const [adding, setAdding] = useState(false);
-  const { state, run } = useSave(() => {});
-  const [myVote, setMyVote] = useOptimistic(team.find((t) => t.id === me)?.mottoId ?? null);
-  const votes = (id: string) => team.filter((t) => (t.id === me ? myVote : t.mottoId) === id);
-  const top = Math.max(1, ...mottos.map((o) => votes(o.id).length));
+  const { state, mine, votes, best, toggle } = useVote(me, team, "mottoId", voteMotto);
   return (
     <section className="bg-blaze text-coal">
       <div className="mx-auto max-w-6xl px-5 py-10">
@@ -241,28 +266,18 @@ function Mottos({ me, mottos, team, name }: { me: string; mottos: Motto[]; team:
         <p className="mb-5 mt-2 max-w-[60ch] font-semibold">La palabra es STAMINA. Falta la frase que la acompaña. Tienes un voto y puedes cambiarlo cuando quieras.</p>
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {mottos.map((o) => {
-            const who = votes(o.id);
-            const chosen = myVote === o.id;
+            const chosen = mine === o.id;
             return (
               <li key={o.id}>
                 <button
                   type="button"
                   aria-pressed={chosen}
-                  onClick={() =>
-                    run(() => {
-                      setMyVote(chosen ? null : o.id);
-                      return voteMotto(chosen ? null : o.id);
-                    })
-                  }
+                  onClick={() => toggle(o.id)}
                   className={cn("flex size-full cursor-pointer flex-col gap-1 border-4 p-4 text-start wrap-anywhere", chosen ? "border-coal bg-coin" : "border-bone bg-bone")}
                 >
                   <span className="st-title text-2xl">{o.phrase}</span>
                   <span className="text-sm">{[o.verse, o.authorId && `Idea de ${name(o.authorId)}`].filter(Boolean).join(". ")}</span>
-                  <b className="mt-auto pt-2">
-                    {who.length} {who.length === 1 ? "voto" : "votos"}
-                    {who.length === top && ", va ganando"}
-                  </b>
-                  {who.length > 0 && <span className="text-sm">{who.map((t) => name(t.id)).join(", ")}</span>}
+                  <Votes who={votes(o.id)} best={best} chosen={chosen} name={name} />
                 </button>
               </li>
             );
@@ -292,7 +307,187 @@ function Mottos({ me, mottos, team, name }: { me: string; mottos: Motto[]; team:
   );
 }
 
-export function Calendar({ me, events, reviews: saved, mottos, team }: { me: string; events: CalendarEvent[]; reviews: Review[]; mottos: Motto[]; team: Member[] }) {
+function Palettes({ me, team, name }: { me: string; team: Member[]; name: (id: string | null) => string }) {
+  const { state, mine, votes, best, toggle } = useVote(me, team, "paletteId", votePalette);
+  return (
+    <section id="colores" className="mx-auto max-w-6xl px-5 py-10">
+      <h2 className="st-title text-4xl">¿Cuáles son nuestros colores?</h2>
+      <p className="mb-5 mt-2 max-w-[60ch] text-lg text-smoke">Son para las camisetas, el rollup y las redes. Tienes un voto y puedes cambiarlo cuando quieras.</p>
+      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
+        {PALETTES.map((p, i) => {
+          const chosen = mine === p.id;
+          return (
+            <li key={p.id} className={i < 3 ? "lg:col-span-2" : "lg:col-span-3"}>
+              <button
+                type="button"
+                aria-pressed={chosen}
+                onClick={() => toggle(p.id)}
+                className={cn("flex size-full cursor-pointer flex-col border-4 text-start", chosen ? "border-coin bg-coin text-coal" : "border-bone bg-bone text-coal")}
+              >
+                <span className="grid h-36 w-full place-items-center px-6" style={{ background: p.colors[0].hex }}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={`/brand/stamina/paletas/${p.id}.svg`} alt="" width={994} height={240} className="h-auto w-full max-w-72" />
+                </span>
+                <span className="grid w-full grid-cols-4">
+                  {p.colors.map((c) => (
+                    <span key={c.hex} className="text-center text-sm">
+                      <span className="block h-10" style={{ background: c.hex }} />
+                      {c.name}
+                    </span>
+                  ))}
+                </span>
+                <span className="flex grow flex-col gap-1 p-4">
+                  <span className="st-title text-2xl">{p.name}</span>
+                  <span>{p.idea}</span>
+                  <Votes who={votes(p.id)} best={best} chosen={chosen} name={name} />
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {state.error && <p role="alert" className="mt-3 font-bold text-coin">{state.error}</p>}
+    </section>
+  );
+}
+
+/** Achica la foto a 1200 px y la pasa a JPG: pesa poco y pierde los datos de ubicación. */
+async function toJpeg(file: File): Promise<Blob> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    // Un SVG sin medidas no dice su tamaño.
+    const [w, h] = [img.naturalWidth || 1200, img.naturalHeight || 1200];
+    const scale = Math.min(1, 1200 / Math.max(w, h));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(w * scale);
+    canvas.height = Math.round(h * scale);
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    for (const quality of [0.9, 0.75, 0.5]) {
+      const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/jpeg", quality));
+      if (blob && blob.size < 900_000) return blob;
+    }
+    throw new Error("Imagen muy pesada");
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function uploadLogo(form: FormData): Promise<FormState> {
+  const file = form.get("image");
+  if (!(file instanceof File) || file.size === 0) return { error: "Elige la imagen de tu logo" };
+  try {
+    form.set("image", await toJpeg(file), "logo.jpg");
+  } catch {
+    return { error: "No pudimos leer esa imagen. Prueba con un PNG o un JPG." };
+  }
+  return addLogo(form);
+}
+
+function Logos({ me, logos, team, name }: { me: string; logos: Logo[]; team: Member[]; name: (id: string | null) => string }) {
+  const { state, mine, votes, best, toggle } = useVote(me, team, "logoId", voteLogo);
+  const [adding, setAdding] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const removal = useSave(() => {});
+  return (
+    <section id="logos" className="bg-coal-soft">
+      <div className="mx-auto max-w-6xl px-5 py-10">
+        <h2 className="st-title text-4xl">¿Con qué logo nos quedamos?</h2>
+        <p className="mb-5 mt-2 max-w-[60ch] text-lg text-smoke">¿Tienes otra idea? Créala con la IA que uses, descarga la imagen y súbela. Todos la pueden votar.</p>
+        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {logos.map((l) => {
+            const chosen = mine === l.id;
+            return (
+              <li key={l.id} className="flex flex-col">
+                <button
+                  type="button"
+                  aria-pressed={chosen}
+                  onClick={() => toggle(l.id)}
+                  className={cn("flex w-full grow cursor-pointer flex-col border-4 text-start text-coal", chosen ? "border-coin bg-coin" : "border-bone bg-bone")}
+                >
+                  <span className={cn("grid h-60 w-full place-items-center overflow-hidden", l.authorId ? "bg-white" : "bg-coal p-6")}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={l.src} alt={`Logo: ${l.title}`} loading="lazy" className="size-full object-contain" />
+                  </span>
+                  <span className="flex w-full grow flex-col gap-1 p-4 wrap-anywhere">
+                    <span className="st-title text-2xl">{l.title}</span>
+                    <span className="text-sm">{l.authorId ? `Idea de ${name(l.authorId)}` : "El de partida"}</span>
+                    <Votes who={votes(l.id)} best={best} chosen={chosen} name={name} />
+                  </span>
+                </button>
+                {l.authorId === me && (
+                  <button
+                    type="button"
+                    disabled={removal.pending}
+                    onClick={() => confirm(`¿Quitar «${l.title}»? También se pierden sus votos.`) && removal.run(() => removeLogo(l.id))}
+                    className="min-h-11 cursor-pointer self-start font-semibold underline underline-offset-4"
+                  >
+                    Quitar mi logo
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        {(state.error ?? removal.state.error) && (
+          <p role="alert" className="mt-3 font-bold text-coin">
+            {state.error ?? removal.state.error}
+          </p>
+        )}
+        <div className="mt-5">
+          {adding ? (
+            <div className="bg-bone p-5 text-coal">
+              <SaveForm save={uploadLogo} done={() => setAdding(false)} label="Subir logo">
+                <Labeled label="Nombre de tu idea">
+                  <input className={control} name="title" maxLength={60} required autoFocus />
+                </Labeled>
+                <Labeled label="Imagen (PNG o JPG)">
+                  <input className={cn(control, "py-2")} type="file" name="image" accept="image/*" required />
+                </Labeled>
+              </SaveForm>
+            </div>
+          ) : (
+            <button type="button" onClick={() => setAdding(true)} className={cn(button, "border-blaze bg-blaze text-coal")}>
+              Subir mi logo
+            </button>
+          )}
+        </div>
+        <details className="mt-5 max-w-[70ch]">
+          <summary className="min-h-11 cursor-pointer py-2 font-semibold">Texto para pedírselo a la IA</summary>
+          <p className="border-s-4 border-coin ps-4">{LOGO_PROMPT}</p>
+          <button
+            type="button"
+            onClick={() => navigator.clipboard.writeText(LOGO_PROMPT).then(() => setCopied(true), () => {})}
+            className={cn(button, "mt-3 border-bone")}
+          >
+            {copied ? "Copiado" : "Copiar texto"}
+          </button>
+        </details>
+      </div>
+    </section>
+  );
+}
+
+export function Calendar({
+  me,
+  events,
+  reviews: saved,
+  mottos,
+  team,
+  logos,
+}: {
+  me: string;
+  events: CalendarEvent[];
+  reviews: Review[];
+  mottos: Motto[];
+  team: Member[];
+  logos: Logo[];
+}) {
   const [month, setMonth] = useState(0);
   const [onlyMissing, setOnlyMissing] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -365,6 +560,8 @@ export function Calendar({ me, events, reviews: saved, mottos, team }: { me: str
       </section>
 
       <Mottos me={me} mottos={mottos} team={team} name={name} />
+      <Palettes me={me} team={team} name={name} />
+      <Logos me={me} logos={logos} team={team} name={name} />
 
       <main className="bg-bone text-coal">
         <div className="mx-auto max-w-6xl px-5 py-10">
@@ -466,7 +663,11 @@ export function Calendar({ me, events, reviews: saved, mottos, team }: { me: str
                       <span className="mt-1 block h-4 bg-white">
                         <span className="block h-full bg-blaze" style={{ width: `${(n / Math.max(1, events.length)) * 100}%` }} />
                       </span>
-                      {!t.mottoId && <span className="text-sm text-ash">Falta su voto por el lema</span>}
+                      {(!t.mottoId || !t.paletteId || !t.logoId) && (
+                        <span className="text-sm text-ash">
+                          Le falta votar: {[!t.mottoId && "lema", !t.paletteId && "colores", !t.logoId && "logo"].filter(Boolean).join(", ")}
+                        </span>
+                      )}
                     </li>
                   );
                 })}

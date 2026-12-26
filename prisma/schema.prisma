@@ -232,14 +232,20 @@ model YouthTeamMember {
   updatedAt       DateTime      @updatedAt
 
   /// Su voto por el lema del año: uno por persona
-  mottoId String?
-  motto   YouthMotto? @relation("votes", fields: [mottoId], references: [id], onDelete: SetNull)
+  mottoId   String?
+  /// Su voto por los colores: id de PALETTES (src/config/stamina.ts)
+  paletteId String?
+  /// Su voto por el logo
+  logoId    String?
+  logo      YouthLogo?  @relation("logoVotes", fields: [logoId], references: [id], onDelete: SetNull)
+  motto     YouthMotto? @relation("votes", fields: [mottoId], references: [id], onDelete: SetNull)
 
   sessions YouthSession[]
   entries  YouthStamEntry[]
   reviews  YouthEventReview[]
   edits    YouthEvent[]
   mottos   YouthMotto[]       @relation("author")
+  logos    YouthLogo[]        @relation("logoAuthor")
 }
 
 enum YouthReviewVote {
@@ -270,6 +276,18 @@ model YouthMotto {
   createdAt DateTime         @default(now())
 
   votes YouthTeamMember[] @relation("votes")
+}
+
+/// Ideas de logo que sube el equipo. La imagen vive en R2; aquí solo va su dirección.
+model YouthLogo {
+  id        String           @id @default(cuid())
+  title     String
+  src       String           @unique
+  authorId  String? /// vacío = el logo de partida
+  author    YouthTeamMember? @relation("logoAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  createdAt DateTime         @default(now())
+
+  votes YouthTeamMember[] @relation("logoVotes")
 }
 
 /// Sesión abierta (de un joven o del equipo). Solo se guarda el hash del token.
