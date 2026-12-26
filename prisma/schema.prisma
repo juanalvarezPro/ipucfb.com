@@ -172,6 +172,8 @@ model YouthEvent {
   preacher      String?
   worship       String?
   lead          String? /// Responsable
+  host          String? /// Quién dirige el culto
+  cleaning      String? /// Quién hace el aseo
   place         String?
   featured      Boolean          @default(false)
   startsAt      DateTime         @db.Timestamptz(3)
@@ -191,6 +193,7 @@ model YouthEvent {
   checkIns YouthCheckIn[]
   entries  YouthStamEntry[]
   reviews  YouthEventReview[]
+  notes    YouthEventNote[]
 
   @@index([startsAt])
 }
@@ -244,6 +247,7 @@ model YouthTeamMember {
   entries  YouthStamEntry[]
   reviews  YouthEventReview[]
   edits    YouthEvent[]
+  notes    YouthEventNote[]
   mottos   YouthMotto[]       @relation("author")
   logos    YouthLogo[]        @relation("logoAuthor")
 }
@@ -264,6 +268,19 @@ model YouthEventReview {
   updatedAt DateTime        @updatedAt
 
   @@id([teamId, eventId])
+}
+
+/// Notas del equipo sobre un evento.
+model YouthEventNote {
+  id        String           @id @default(cuid())
+  eventId   String
+  event     YouthEvent       @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  authorId  String?
+  author    YouthTeamMember? @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  text      String
+  createdAt DateTime         @default(now())
+
+  @@index([eventId, createdAt])
 }
 
 /// Frases candidatas a lema del año.

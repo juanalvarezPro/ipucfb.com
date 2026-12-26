@@ -135,6 +135,46 @@ export async function removeLogo(logoId: string): Promise<FormState> {
   return { ok: "Logo quitado" };
 }
 
+const roles = z.object({
+  id,
+  version: z.coerce.date(),
+  preacher: text(120),
+  host: text(120),
+  worship: text(120),
+  cleaning: text(120),
+});
+
+/** Turnos del evento. No cuenta como edición: poner un nombre no le quita el check a nadie. */
+export async function saveRoles(form: FormData): Promise<FormState> {
+  await requireReviewer();
+  const parsed = roles.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const { id: eventId, version, ...data } = parsed.data;
+  const saved = await getPrisma().youthEvent.updateMany({ where: { id: eventId, updatedAt: version }, data });
+  if (saved.count === 0) return { error: "Alguien cambió este evento mientras escribías. Copia lo tuyo, ciérralo y ábrelo de nuevo." };
+  refresh();
+  return { ok: "Guardado" };
+}
+
+export async function addNote(form: FormData): Promise<FormState> {
+  const team = await requireReviewer();
+  const parsed = z
+    .object({ eventId: id, text: z.string().trim().min(1, "Escribe la nota").max(500, "Máximo 500 letras") })
+    .safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  await getPrisma().youthEventNote.create({ data: { ...parsed.data, authorId: team.id } });
+  refresh();
+  return { ok: "Nota guardada" };
+}
+
+/** Cada quien borra solo lo suyo. */
+export async function removeNote(noteId: string): Promise<FormState> {
+  const team = await requireReviewer();
+  await getPrisma().youthEventNote.deleteMany({ where: { id: id.parse(noteId), authorId: team.id } });
+  refresh();
+  return { ok: "Nota borrada" };
+}
+
 const localDate = z.string().regex(/^2027-\d{2}-\d{2}T\d{2}:\d{2}$/, "Elige fecha y hora de 2027");
 const proposal = z.object({
   id: id.optional(),
@@ -149,8 +189,6 @@ const proposal = z.object({
   goal: text(600),
   lead: text(120),
   place: text(120),
-  preacher: text(120),
-  worship: text(120),
   note: text(500),
 });
 

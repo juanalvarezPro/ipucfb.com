@@ -14,7 +14,11 @@ export const metadata: Metadata = { title: "Calendario del equipo" };
 function getCalendar() {
   const db = getPrisma();
   return Promise.all([
-    db.youthEvent.findMany({ where: { status: { not: "CANCELLED" } }, orderBy: [{ startsAt: "asc" }, { id: "asc" }] }),
+    db.youthEvent.findMany({
+      where: { status: { not: "CANCELLED" } },
+      orderBy: [{ startsAt: "asc" }, { id: "asc" }],
+      include: { notes: { orderBy: [{ createdAt: "asc" }, { id: "asc" }] } },
+    }),
     db.youthEventReview.findMany(),
     db.youthMotto.findMany({ orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
     // Nunca el correo ni las claves.
@@ -37,7 +41,7 @@ async function Content() {
     return (
       <main className="mx-auto w-full max-w-md px-5 py-12">
         <h1 className="st-title text-4xl">Calendario del equipo</h1>
-        <p className="mb-8 mt-2 text-lg text-smoke">Escribe tu correo para votar el lema, los colores y el logo, y revisar las propuestas de 2027.</p>
+        <p className="mb-8 mt-2 text-lg text-smoke">Escribe tu correo para votar, revisar las propuestas de 2027 y anotar quién hace qué.</p>
         <EnterForm />
       </main>
     );

@@ -106,3 +106,6 @@ export const PALETTES = [
 /** Para que el equipo pida su idea de logo a la IA que use. */
 export const LOGO_PROMPT =
   "Diseña un logo para un ministerio juvenil cristiano llamado STAMINA. Significa resistencia: una fe que no se apaga. Estilo: [videojuego, deportivo, urbano…]. Idea central: [llama, batería, corona…]. Máximo tres colores planos, fondo liso, sin degradados. Que se lea en una camiseta y en un ícono pequeño. La palabra debe decir exactamente STAMINA.";
+
+/** Último día para que el equipo vote y responda en el calendario. */
+export const TEAM_DEADLINE = "2 de enero";
