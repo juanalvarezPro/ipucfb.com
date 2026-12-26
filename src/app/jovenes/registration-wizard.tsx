@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState, useTransition, type ReactNode } from "react";
 import { AnimatePresence, LazyMotion, domAnimation, m } from "motion/react";
 import { ArrowLeft, ArrowRight, Flame, Loader2, PartyPopper } from "lucide-react";
@@ -49,14 +50,14 @@ function ageFrom(birth?: string) {
 /* ── Controles ─────────────────────────────────────────────── */
 
 const input =
-  "w-full rounded-xl border border-white/10 bg-white/[0.06] px-4 py-3 text-base text-white placeholder:text-white/35 transition focus:border-[#ff8a00] focus:bg-white/[0.09] focus:outline-none focus:ring-4 focus:ring-[#ff5e00]/20";
+  "w-full border-2 border-coal-line bg-coal px-4 py-3 text-base text-bone placeholder:text-smoke/60 transition-colors focus:border-coin focus:outline-none";
 
 function Field({ label, hint, children, wide }: { label: string; hint?: string; children: ReactNode; wide?: boolean }) {
   return (
     <label className={cn("block", wide && "sm:col-span-2")}>
-      <span className="mb-1.5 block text-sm font-bold text-white/90">{label}</span>
+      <span className="mb-1.5 block text-sm font-bold text-bone">{label}</span>
       {children}
-      {hint && <span className="mt-1 block text-xs text-white/45">{hint}</span>}
+      {hint && <span className="mt-1 block text-sm text-smoke">{hint}</span>}
     </label>
   );
 }
@@ -89,10 +90,10 @@ function Chips({
           aria-checked={selected(opt.value)}
           onClick={() => toggle(opt.value)}
           className={cn(
-            "rounded-full border px-4 py-2 text-sm font-semibold transition active:scale-95",
+            "min-h-11 cursor-pointer border-2 px-4 py-2 font-semibold transition-colors",
             selected(opt.value)
-              ? "border-transparent bg-gradient-to-r from-[#ff5e00] to-[#ffb000] text-[#1a0500] shadow-[0_6px_24px_-8px_rgb(255_94_0/0.8)]"
-              : "border-white/15 bg-white/[0.04] text-white/80 hover:border-[#ff8a00]/60 hover:text-white",
+              ? "border-coin bg-coin text-coal"
+              : "border-coal-line text-bone hover:border-coin",
           )}
         >
           {opt.label}
@@ -105,8 +106,8 @@ function Chips({
 function Group({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
     <fieldset className="sm:col-span-2">
-      <legend className="mb-2 text-sm font-bold text-white/90">
-        {label} {hint && <span className="font-normal text-white/45">· {hint}</span>}
+      <legend className="mb-2 text-sm font-bold text-bone">
+        {label} {hint && <span className="font-normal text-smoke">· {hint}</span>}
       </legend>
       {children}
     </fieldset>
@@ -175,16 +176,19 @@ export function RegistrationWizard() {
           <m.span
             animate={{ rotate: [0, -12, 12, -6, 0], scale: [1, 1.15, 1] }}
             transition={{ duration: 1.2 }}
-            className="grid size-20 place-items-center rounded-full bg-gradient-to-br from-[#ff5e00] to-[#ffb000] text-[#1a0500]"
+            className="grid size-20 place-items-center st-pixel bg-blaze text-coal"
           >
             <PartyPopper className="size-10" aria-hidden />
           </m.span>
-          <p className="font-display text-4xl font-bold uppercase sm:text-5xl">
-            ¡Bienvenid@, <span className="text-fire">{done}</span>!
+          <p className="st-title text-4xl sm:text-5xl">
+            ¡Bienvenid@, <span className="text-coin">{done}</span>!
           </p>
-          <p className="max-w-md text-lg text-white/75">
-            Ya eres parte de la juventud IPUCFB. Te escribiremos por WhatsApp. Nos vemos el viernes a las 7:00 p. m. 🔥
+          <p className="max-w-md text-lg text-smoke">
+            Ya eres parte de la juventud IPUCFB. Te escribiremos por WhatsApp. Nos vemos el viernes a las 7:00 p. m.
           </p>
+          <Link href="/jovenes/entrar" className="st-title st-pixel bg-blaze px-7 py-4 text-xl text-coal transition-colors hover:bg-coin">
+            Crea tu cuenta STAMINA
+          </Link>
         </m.div>
       </LazyMotion>
     );
@@ -194,15 +198,15 @@ export function RegistrationWizard() {
     <LazyMotion features={domAnimation}>
       {/* Progreso */}
       <div className="mb-8">
-        <div className="flex items-center justify-between text-xs font-bold uppercase tracking-[0.2em] text-white/50">
+        <div className="flex items-center justify-between font-semibold text-smoke">
           <span>
             Paso {step + 1} de {STEPS.length}
           </span>
-          <span className="text-[#ffb347]">{Math.round(((step + 1) / STEPS.length) * 100)}%</span>
+          <span className="text-coin">{Math.round(((step + 1) / STEPS.length) * 100)}%</span>
         </div>
-        <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/10">
+        <div className="mt-3 h-4 overflow-hidden bg-coal-soft">
           <m.div
-            className="h-full rounded-full bg-gradient-to-r from-[#ff3d00] via-[#ff8a00] to-[#ffd23f]"
+            className="h-full bg-blaze"
             animate={{ width: `${((step + 1) / STEPS.length) * 100}%` }}
             transition={{ type: "spring", stiffness: 120, damping: 20 }}
           />
@@ -218,8 +222,8 @@ export function RegistrationWizard() {
           exit={{ opacity: 0, x: dir * -60 }}
           transition={{ duration: 0.28, ease: "easeOut" }}
         >
-          <h3 className="font-display text-3xl font-bold uppercase sm:text-4xl">{STEPS[step].title}</h3>
-          <p className="mt-1 text-white/60">{STEPS[step].hint}</p>
+          <h3 className="st-title text-3xl sm:text-4xl">{STEPS[step].title}</h3>
+          <p className="mt-1 text-smoke">{STEPS[step].hint}</p>
 
           <div className="mt-7 grid gap-5 sm:grid-cols-2">
             {step === 0 && (
@@ -253,10 +257,10 @@ export function RegistrationWizard() {
                   <m.div
                     initial={{ opacity: 0, height: 0 }}
                     animate={{ opacity: 1, height: "auto" }}
-                    className="grid gap-5 rounded-2xl border border-[#ff8a00]/40 bg-[#ff5e00]/10 p-5 sm:col-span-2 sm:grid-cols-2"
+                    className="grid gap-5 border-2 border-coin p-5 sm:col-span-2 sm:grid-cols-2"
                   >
-                    <p className="text-sm font-semibold text-[#ffb347] sm:col-span-2">
-                      Como eres menor de edad, cuéntanos quién es tu acudiente 👇
+                    <p className="font-semibold text-coin sm:col-span-2">
+                      Como eres menor de edad, cuéntanos quién es tu acudiente:
                     </p>
                     <Field label="Nombre del acudiente *">
                       <input className={input} value={f.guardianName ?? ""} onChange={(e) => set("guardianName", e.target.value)} />
@@ -358,16 +362,16 @@ export function RegistrationWizard() {
                 <Field label="¿Algo que quieras que tus líderes sepan?" wide hint="Una lucha, una idea, una queja… lo que sea. Te escuchamos.">
                   <textarea rows={3} className={cn(input, "resize-y")} value={f.forLeaders ?? ""} onChange={(e) => set("forLeaders", e.target.value)} />
                 </Field>
-                <label className="flex gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-4 text-sm text-white/80 sm:col-span-2">
-                  <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[#ff5e00]" checked={f.dataConsent} onChange={(e) => set("dataConsent", e.target.checked)} />
+                <label className="flex gap-3 bg-coal-soft p-4 text-smoke sm:col-span-2">
+                  <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-blaze" checked={f.dataConsent} onChange={(e) => set("dataConsent", e.target.checked)} />
                   <span>
-                    <strong className="text-white">Autorizo *</strong> a la IPUC Ferrería Bariloche a guardar mis datos para
+                    <strong className="text-bone">Autorizo *</strong> a la IPUC Ferrería Bariloche a guardar mis datos para
                     contactarme y acompañarme en el ministerio de jóvenes (Ley 1581 de 2012). No se comparten con nadie.
                     {minor && " Mi acudiente está enterado de esta inscripción."}
                   </span>
                 </label>
-                <label className="flex gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-4 text-sm text-white/80 sm:col-span-2">
-                  <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[#ff5e00]" checked={f.imageConsent} onChange={(e) => set("imageConsent", e.target.checked)} />
+                <label className="flex gap-3 bg-coal-soft p-4 text-smoke sm:col-span-2">
+                  <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-blaze" checked={f.imageConsent} onChange={(e) => set("imageConsent", e.target.checked)} />
                   <span>Pueden publicar fotos y videos donde salgo en las redes de la iglesia.</span>
                 </label>
               </>
@@ -391,7 +395,7 @@ export function RegistrationWizard() {
           initial={{ opacity: 0, y: -6 }}
           animate={{ opacity: 1, y: 0 }}
           role="alert"
-          className="mt-6 rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm font-semibold text-red-200"
+          className="mt-6 bg-blaze px-4 py-3 font-semibold text-coal"
         >
           {error}
         </m.p>
@@ -402,7 +406,7 @@ export function RegistrationWizard() {
           type="button"
           onClick={() => go(step - 1)}
           disabled={step === 0 || pending}
-          className="inline-flex h-12 items-center gap-2 rounded-full px-5 font-semibold text-white/70 transition hover:text-white disabled:invisible"
+          className="inline-flex h-12 items-center gap-2 cursor-pointer px-2 font-semibold text-smoke transition-colors hover:text-bone disabled:invisible"
         >
           <ArrowLeft className="size-5" aria-hidden /> Atrás
         </button>
@@ -410,7 +414,7 @@ export function RegistrationWizard() {
           <button
             type="button"
             onClick={() => go(step + 1)}
-            className="inline-flex h-12 items-center gap-2 rounded-full bg-white px-7 font-bold text-[#1a0500] transition hover:scale-105 active:scale-95"
+            className="st-title st-pixel inline-flex min-h-13 cursor-pointer items-center gap-2 bg-blaze px-7 text-xl text-coal transition-colors hover:bg-coin"
           >
             Siguiente <ArrowRight className="size-5" aria-hidden />
           </button>
@@ -419,7 +423,7 @@ export function RegistrationWizard() {
             type="button"
             onClick={submit}
             disabled={pending}
-            className="inline-flex h-12 items-center gap-2 rounded-full bg-gradient-to-r from-[#ff3d00] to-[#ffb000] px-7 font-bold text-[#1a0500] shadow-[0_10px_40px_-10px_rgb(255_94_0/0.9)] transition hover:scale-105 active:scale-95 disabled:opacity-70"
+            className="st-title st-pixel inline-flex min-h-13 cursor-pointer items-center gap-2 bg-blaze px-7 text-xl text-coal transition-colors hover:bg-coin disabled:opacity-70"
           >
             {pending ? <Loader2 className="size-5 animate-spin" aria-hidden /> : <Flame className="size-5" aria-hidden />}
             {pending ? "Guardando…" : "¡Me inscribo!"}

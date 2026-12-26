@@ -23,11 +23,17 @@ const nextConfig: NextConfig = {
   // www.ipucfb.com → ipucfb.com (una sola URL para Google y para compartir)
   async redirects() {
     return [
-      // Subdominio «falso»: jovenes.ipucfb.com → ipucfb.com/jovenes
+      // Subdominio «falso»: jovenes.ipucfb.com/… → ipucfb.com/jovenes/…
+      {
+        source: "/jovenes/:path*",
+        has: [{ type: "host", value: "jovenes.ipucfb.com" }],
+        destination: "https://ipucfb.com/jovenes/:path*",
+        permanent: false,
+      },
       {
         source: "/:path*",
         has: [{ type: "host", value: "jovenes.ipucfb.com" }],
-        destination: "https://ipucfb.com/jovenes",
+        destination: "https://ipucfb.com/jovenes/:path*",
         permanent: false,
       },
       {

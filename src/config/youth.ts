@@ -8,6 +8,9 @@ const R2 = "https://media.sonarpiano.com/ipucfb/jovenes";
 /** La nueva directiva empieza su vigencia aquí (hora de Colombia). */
 export const TERM_START = "2027-01-01T00:00:00-05:00";
 
+/** Primer culto de jóvenes del año (confirmado en el cronograma). */
+export const FIRST_CULTO = "2027-01-15T19:00:00-05:00";
+
 export type Leader = {
   role: string;
   name: string;

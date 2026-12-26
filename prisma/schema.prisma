@@ -130,3 +130,230 @@ model YouthRegistration {
   @@index([createdAt])
   @@index([birthDate])
 }
+
+// ─────────────────────────────────────────────────────────────
+// STAMINA 2027 — cuentas de jóvenes, equipo, eventos y monedas
+// ─────────────────────────────────────────────────────────────
+
+enum YouthEventType {
+  CULTO
+  MACRO
+  CAMPAMENTO
+  AYUNO
+  REJUV
+  CHECKPOINT
+  SEMANA
+  INTERCAMBIO
+  EVANGELISMO
+}
+
+enum YouthEventStatus {
+  CONFIRMED
+  PROPOSED
+  PENDING // «por confirmar»
+  CANCELLED
+}
+
+/// Cronograma 2027. Se carga con `pnpm jovenes:cronograma` y se edita en el panel.
+model YouthEvent {
+  id            String           @id /// "culto-01", "campamento"…
+  type          YouthEventType
+  status        YouthEventStatus @default(PROPOSED)
+  format        String? /// Culto | Foro | Talentos
+  series        String? /// encendidos | resistencia | servicio | permanecer
+  title         String
+  titleMeaning  String? /// Qué significa el título si trae palabras en inglés
+  theme         String?
+  goal          String? /// Qué queremos lograr
+  focus         String[]
+  verse         String?
+  verseUrl      String?
+  note          String? /// Nota interna: solo la ve el equipo
+  preacher      String?
+  worship       String?
+  lead          String? /// Responsable
+  place         String?
+  featured      Boolean          @default(false)
+  startsAt      DateTime         @db.Timestamptz(3)
+  endsAt        DateTime         @db.Timestamptz(3)
+  /// false = la hora es una suposición y falta confirmarla
+  timeConfirmed Boolean          @default(false)
+  stams         Int
+  /// Bono por llegar temprano a orar (0 = no aplica)
+  earlyBonus    Int              @default(0)
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  /// Última edición hecha por el equipo (vacío = tal como se propuso)
+  editedAt      DateTime?
+  editedById    String?
+  editedBy      YouthTeamMember? @relation(fields: [editedById], references: [id], onDelete: SetNull)
+
+  checkIns YouthCheckIn[]
+  entries  YouthStamEntry[]
+  reviews  YouthEventReview[]
+
+  @@index([startsAt])
+}
+
+/// Cuenta propia de cada joven: entra con WhatsApp + PIN.
+model YouthAccount {
+  id            String    @id @default(cuid())
+  name          String
+  whatsapp      String    @unique /// E.164 sin "+": 573001234567
+  pinHash       String
+  failedLogins  Int       @default(0)
+  lockedUntil   DateTime?
+  dataConsentAt DateTime /// Ley 1581 de 2012
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  checkIns YouthCheckIn[]
+  entries  YouthStamEntry[]
+  sessions YouthSession[]
+}
+
+enum YouthTeamRole {
+  DIRECTIVA // ve todo, incluido lo confidencial
+  AUXILIAR // ve todo menos lo confidencial de la encuesta
+}
+
+/// Equipo que entra al panel. Se invita con `pnpm jovenes:equipo`.
+model YouthTeamMember {
+  id              String        @id @default(cuid())
+  email           String        @unique
+  name            String
+  role            YouthTeamRole @default(DIRECTIVA)
+  passwordHash    String?
+  inviteHash      String?       @unique
+  inviteExpiresAt DateTime?
+  failedLogins    Int           @default(0)
+  lockedUntil     DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  /// Su voto por el lema del año: uno por persona
+  mottoId String?
+  motto   YouthMotto? @relation("votes", fields: [mottoId], references: [id], onDelete: SetNull)
+
+  sessions YouthSession[]
+  entries  YouthStamEntry[]
+  reviews  YouthEventReview[]
+  edits    YouthEvent[]
+  mottos   YouthMotto[]       @relation("author")
+}
+
+enum YouthReviewVote {
+  OK // «Me sirve»
+  CHANGE // «Cambiaría algo»
+}
+
+/// El check de cada persona del equipo sobre un evento propuesto.
+model YouthEventReview {
+  teamId    String
+  team      YouthTeamMember @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  eventId   String
+  event     YouthEvent      @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  vote      YouthReviewVote
+  note      String?
+  updatedAt DateTime        @updatedAt
+
+  @@id([teamId, eventId])
+}
+
+/// Frases candidatas a lema del año.
+model YouthMotto {
+  id        String           @id @default(cuid())
+  phrase    String           @unique
+  verse     String?
+  authorId  String? /// vacío = venía en la propuesta
+  author    YouthTeamMember? @relation("author", fields: [authorId], references: [id], onDelete: SetNull)
+  createdAt DateTime         @default(now())
+
+  votes YouthTeamMember[] @relation("votes")
+}
+
+/// Sesión abierta (de un joven o del equipo). Solo se guarda el hash del token.
+model YouthSession {
+  tokenHash String           @id
+  accountId String?
+  account   YouthAccount?    @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  teamId    String?
+  team      YouthTeamMember? @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime         @default(now())
+
+  @@index([accountId])
+  @@index([teamId])
+}
+
+enum YouthArrival {
+  EARLY // llegó a orar
+  ON_TIME
+  LATE
+}
+
+enum YouthCheckInSource {
+  QR
+  TEAM // lo registró el equipo a mano
+}
+
+/// Una asistencia por joven y evento, con la hora real de llegada.
+model YouthCheckIn {
+  id        String             @id @default(cuid())
+  accountId String
+  account   YouthAccount       @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  eventId   String
+  event     YouthEvent         @relation(fields: [eventId], references: [id])
+  arrivedAt DateTime           @db.Timestamptz(3)
+  arrival   YouthArrival
+  source    YouthCheckInSource @default(QR)
+
+  entries YouthStamEntry[]
+
+  @@unique([accountId, eventId])
+  @@index([eventId, arrivedAt])
+}
+
+enum YouthStamReason {
+  ATTENDANCE
+  EARLY
+  STREAK
+  SERVE
+  FRIEND
+  TALENT
+  WEEK // Semana del joven completa
+  ADJUST
+  REDEEM // canje en la tienda (negativo)
+}
+
+/// Libro de STAMS: el saldo es la suma de los movimientos, nunca se edita a mano.
+model YouthStamEntry {
+  id        String           @id @default(cuid())
+  accountId String
+  account   YouthAccount     @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  amount    Int
+  reason    YouthStamReason
+  eventId   String?
+  event     YouthEvent?      @relation(fields: [eventId], references: [id])
+  checkInId String?
+  checkIn   YouthCheckIn?    @relation(fields: [checkInId], references: [id], onDelete: Cascade)
+  rewardId  String?
+  reward    YouthReward?     @relation(fields: [rewardId], references: [id])
+  teamId    String? /// Quién lo dio, si fue a mano
+  team      YouthTeamMember? @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  note      String?
+  createdAt DateTime         @default(now())
+
+  @@index([accountId, createdAt])
+}
+
+/// Tienda STAMINA.
+model YouthReward {
+  id     String  @id
+  title  String
+  cost   Int
+  order  Int     @default(0)
+  active Boolean @default(true)
+
+  entries YouthStamEntry[]
+}
