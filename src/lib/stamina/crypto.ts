@@ -58,3 +58,13 @@ export function readScan(token: string | undefined, now: Date): Date | null {
   const at = new Date(parseInt(value, 36));
   return now.getTime() - at.getTime() <= SCAN_TTL_S * 1000 ? at : null;
 }
+
+/* ── Pase del calendario: el equipo entra solo con su correo ── */
+
+export const PASS_TTL_S = 60 * 86_400;
+export const calendarPass = (teamId: string, now: Date) => sign("calendario", `${teamId}~${(now.getTime() + PASS_TTL_S * 1000).toString(36)}`);
+
+export function readCalendarPass(token: string | undefined, now: Date): string | null {
+  const [teamId, expires] = (token ? unsign("calendario", token) : null)?.split("~") ?? [];
+  return teamId && parseInt(expires, 36) > now.getTime() ? teamId : null;
+}

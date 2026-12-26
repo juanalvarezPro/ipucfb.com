@@ -2,8 +2,9 @@ import "server-only";
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { getPrisma } from "@/lib/prisma";
-import { newToken, sha256 } from "./crypto";
+import { PASS_TTL_S, calendarPass, newToken, readCalendarPass, sha256 } from "./crypto";
 
 const COOKIE = { account: "stamina_joven", team: "stamina_equipo" } as const;
 const DAYS = { account: 180, team: 30 } as const;
@@ -54,4 +55,28 @@ export async function requireAccount() {
 }
 export async function requireTeam() {
   return (await currentTeam()) ?? redirect("/jovenes/equipo/entrar");
+}
+
+/* ── Calendario del equipo ─────────────────────────────────────
+ * Basta el correo, así que este pase NO abre el panel: allí hay datos de
+ * menores y peticiones de oración, y eso sigue pidiendo contraseña.
+ */
+const PASS_COOKIE = "stamina_calendario";
+
+export async function openCalendar(teamId: string) {
+  (await cookies()).set(PASS_COOKIE, calendarPass(teamId, new Date()), cookieOptions(PASS_TTL_S));
+}
+export async function closeCalendar() {
+  (await cookies()).delete(PASS_COOKIE);
+}
+export const currentReviewer = cache(async () => {
+  const team = await currentTeam();
+  if (team) return { id: team.id, name: team.name };
+  const pass = (await cookies()).get(PASS_COOKIE)?.value;
+  await connection(); // la fecha solo se puede leer al atender la visita
+  const id = readCalendarPass(pass, new Date());
+  return id ? getPrisma().youthTeamMember.findUnique({ where: { id }, select: { id: true, name: true } }) : null;
+});
+export async function requireReviewer() {
+  return (await currentReviewer()) ?? redirect("/jovenes/equipo/calendario");
 }
