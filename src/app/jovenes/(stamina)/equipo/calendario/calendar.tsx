@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useOptimistic, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
-import { Eye } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Eye, MessageSquare, X } from "lucide-react";
 import type { FormState } from "@/components/stamina/form";
 import { HOLIDAYS, LOGO_PROMPT, PALETTES, SERIES, TEAM_DEADLINE, TYPE_LABEL } from "@/config/stamina";
 import { cn } from "@/lib/cn";
@@ -19,6 +19,8 @@ const TONE: Partial<Record<CalendarEvent["type"], string>> = {
 };
 const tone = (e: CalendarEvent) => TONE[e.type] ?? "bg-blaze text-coal";
 const button = "min-h-11 cursor-pointer border-2 border-coal px-4 font-semibold disabled:cursor-wait disabled:opacity-60";
+
+const quiet = "min-h-11 cursor-pointer px-2 font-semibold underline underline-offset-4";
 
 const dayOf = (d: Date) => toLocalInput(d).slice(0, 10);
 const monthOf = (e: CalendarEvent) => Number(dayOf(e.startsAt).slice(5, 7)) - 1;
@@ -124,7 +126,11 @@ const ROLES = [
   ["cleaning", "Aseo"],
 ] as const;
 
-function RolesForm({ e, done }: { e: CalendarEvent; done: () => void }) {
+/** En cultos y ReJuv se ve también lo que falta por asignar. */
+const needsRoles = (e: CalendarEvent) => e.type === "CULTO" || e.type === "REJUV";
+const lacksRoles = (e: CalendarEvent) => needsRoles(e) && (!e.preacher || !e.host);
+
+function RolesForm({ e, team, done }: { e: CalendarEvent; team: Member[]; done: () => void }) {
   const [version] = useState(e.updatedAt.toISOString());
   return (
     <SaveForm save={saveRoles} done={done}>
@@ -132,34 +138,55 @@ function RolesForm({ e, done }: { e: CalendarEvent; done: () => void }) {
       <input type="hidden" name="version" value={version} />
       {ROLES.map(([key, label]) => (
         <Labeled key={key} label={label}>
-          <input className={control} name={key} maxLength={120} defaultValue={e[key] ?? ""} placeholder="Nombre o nombres" />
+          <input className={control} name={key} maxLength={120} defaultValue={e[key] ?? ""} placeholder="Nombre o nombres" list="equipo-nombres" />
         </Labeled>
       ))}
+      <datalist id="equipo-nombres">
+        {team.map((t) => (
+          <option key={t.id} value={t.name} />
+        ))}
+      </datalist>
     </SaveForm>
   );
 }
 
 type Vote = (vote: Review["vote"] | null, note?: string) => Promise<FormState>;
 
-function EventCard({ e, me, reviews, name, vote }: { e: CalendarEvent; me: string; reviews: Review[]; name: (id: string | null) => string; vote: Vote }) {
-  const [open, setOpen] = useState<"edit" | "change" | "roles" | "note" | null>(null);
+type DetailProps = {
+  e: CalendarEvent;
+  me: string;
+  team: Member[];
+  reviews: Review[];
+  name: (id: string | null) => string;
+  vote: Vote;
+  startWith: "roles" | null;
+  allDone: boolean;
+  onApproved: () => void;
+  onPrev?: () => void;
+  onNext?: () => void;
+};
+
+function EventDetail({ e, me, team, reviews, name, vote, startWith, allDone, onApproved, onPrev, onNext }: DetailProps) {
+  const [open, setOpen] = useState<"edit" | "change" | "roles" | "note" | null>(startWith);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus({ preventScroll: true }), []);
   const { state, pending, run } = useSave(() => {});
+  const approval = useSave(onApproved);
   const removal = useSave(() => {});
   const close = () => setOpen(null);
   const mine = reviews.find((r) => r.teamId === me);
   const ok = reviews.filter((r) => r.vote === "OK");
   const stale = isStale(e, mine, me);
-  // En cultos y ReJuv se ve también lo que falta por asignar.
-  const needsRoles = e.type === "CULTO" || e.type === "REJUV";
   const people = [
+    ...ROLES.map(([key, label]) => [label, e[key] ?? (needsRoles(e) ? "por definir" : null)]),
     ["Responsable", e.lead],
     ["Lugar", e.place],
-    ...ROLES.map(([key, label]) => [label, e[key] ?? (needsRoles ? "por definir" : null)]),
   ].filter(([, v]) => v);
   const end = lastDay(e);
 
   return (
-    <li id={e.id} className="flex scroll-mt-4 flex-col gap-3 border-2 border-coal/15 bg-white p-5 wrap-anywhere target:border-blaze">
+    <>
+    <div className="flex min-h-0 grow flex-col gap-3 overflow-y-auto overscroll-contain p-5 wrap-anywhere">
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 font-semibold">
         <span className={cn("px-2 py-0.5 text-sm font-bold", tone(e))}>{e.type === "CULTO" ? (e.format ?? "Culto") : TYPE_LABEL[e.type]}</span>
         <span className="first-letter:uppercase">
@@ -168,7 +195,27 @@ function EventCard({ e, me, reviews, name, vote }: { e: CalendarEvent; me: strin
           {!e.timeConfirmed && " (hora por confirmar)"}
         </span>
       </p>
-      <h3 className="st-title text-2xl">{e.title}</h3>
+      <h3 ref={heading} tabIndex={-1} className="st-title text-3xl outline-none">
+        {e.title}
+      </h3>
+      {open !== "roles" && (people.length > 0 || needsRoles(e)) && (
+        <div className="bg-bone p-3">
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3">
+            {people.map(([k, v]) => (
+              <div key={k} className="contents">
+                <dt className="text-ash">{k}</dt>
+                <dd className={v === "por definir" ? "text-rust" : "font-semibold"}>{v}</dd>
+              </div>
+            ))}
+          </dl>
+          {!open && needsRoles(e) && (
+            <button type="button" onClick={() => setOpen("roles")} className={cn(quiet, "-ms-2")}>
+              {lacksRoles(e) ? "Poner quién predica y dirige" : "Cambiar nombres"}
+            </button>
+          )}
+        </div>
+      )}
+      {open === "roles" && <RolesForm e={e} team={team} done={close} />}
       {e.titleMeaning && <p className="font-semibold">{e.titleMeaning}</p>}
       {e.theme && <p>{e.theme}</p>}
       {e.goal && (
@@ -182,16 +229,6 @@ function EventCard({ e, me, reviews, name, vote }: { e: CalendarEvent; me: strin
         <a href={e.verseUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-rust underline underline-offset-2">
           {e.verse}
         </a>
-      )}
-      {people.length > 0 && (
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3">
-          {people.map(([k, v]) => (
-            <div key={k} className="contents">
-              <dt className="text-ash">{k}</dt>
-              <dd className={v === "por definir" ? "text-rust" : "font-semibold"}>{v}</dd>
-            </div>
-          ))}
-        </dl>
       )}
       {e.editedAt && (
         <p className="text-sm font-semibold text-rust">
@@ -236,7 +273,6 @@ function EventCard({ e, me, reviews, name, vote }: { e: CalendarEvent; me: strin
       )}
 
       {open === "edit" && <ProposalForm e={e} done={close} />}
-      {open === "roles" && <RolesForm e={e} done={close} />}
       {open === "note" && (
         <SaveForm save={addNote} done={close} label="Guardar nota">
           <input type="hidden" name="eventId" value={e.id} />
@@ -253,33 +289,140 @@ function EventCard({ e, me, reviews, name, vote }: { e: CalendarEvent; me: strin
         </SaveForm>
       )}
       {!open && (
-        <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">
-          <button
-            type="button"
-            aria-pressed={mine?.vote === "OK"}
-            disabled={pending}
-            onClick={() => run(() => vote(mine?.vote === "OK" && !stale ? null : "OK"))}
-            className={cn(button, mine?.vote === "OK" && "border-[#1f7a3a] bg-[#1f7a3a] text-white")}
-          >
-            Me sirve
-          </button>
-          <button type="button" aria-pressed={mine?.vote === "CHANGE"} onClick={() => setOpen("change")} className={cn(button, mine?.vote === "CHANGE" && "bg-coin")}>
-            Cambiaría algo
-          </button>
+        <div className="-ms-2 flex flex-wrap items-center gap-x-2">
           {(
             [
               ["roles", "Poner nombres"],
               ["note", "Agregar nota"],
               ["edit", "Editar"],
             ] as const
-          ).map(([form, label]) => (
-            <button key={form} type="button" onClick={() => setOpen(form)} className="min-h-11 cursor-pointer px-2 font-semibold underline underline-offset-4">
-              {label}
-            </button>
-          ))}
-          {state.error && <Result state={state} />}
+          )
+            .filter(([form]) => form !== "roles" || !needsRoles(e))
+            .map(([form, label]) => (
+              <button key={form} type="button" onClick={() => setOpen(form)} className={quiet}>
+                {label}
+              </button>
+            ))}
         </div>
       )}
+      {allDone && !open && (
+        <p role="status" className="bg-coin p-3 font-semibold">
+          Ya revisaste todo el año. ¡Gracias!
+        </p>
+      )}
+    </div>
+    {!open && (
+      <div className="grid gap-2 border-t-2 border-coal/15 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        {(state.error ?? approval.state.error) && <Result state={{ error: state.error ?? approval.state.error }} />}
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            aria-pressed={mine?.vote === "OK"}
+            disabled={pending || approval.pending}
+            onClick={() => (mine?.vote === "OK" && !stale ? run(() => vote(null)) : approval.run(() => vote("OK")))}
+            className={cn(button, "min-h-13 bg-coal text-bone", mine?.vote === "OK" && "border-[#1f7a3a] bg-[#1f7a3a] text-white")}
+          >
+            Me sirve
+          </button>
+          <button type="button" aria-pressed={mine?.vote === "CHANGE"} onClick={() => setOpen("change")} className={cn(button, "min-h-13", mine?.vote === "CHANGE" && "bg-coin")}>
+            Cambiaría algo
+          </button>
+        </div>
+        <div className="flex justify-between">
+          <button type="button" disabled={!onPrev} onClick={onPrev} className="flex min-h-11 cursor-pointer items-center gap-1 pe-3 font-semibold disabled:invisible">
+            <ChevronLeft aria-hidden /> Anterior
+          </button>
+          <button type="button" disabled={!onNext} onClick={onNext} className="flex min-h-11 cursor-pointer items-center gap-1 ps-3 font-semibold disabled:invisible">
+            Siguiente <ChevronRight aria-hidden />
+          </button>
+        </div>
+      </div>
+    )}
+    </>
+  );
+}
+
+/** Un evento a la vez, a pantalla completa en el celular. */
+function EventDialog({ position, onClose, children }: { position: string; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    ref.current?.showModal();
+    document.documentElement.style.overflow = "hidden";
+    return () => {
+      document.documentElement.style.overflow = "";
+    };
+  }, []);
+  // Cerrar no debe botar lo que alguien estaba escribiendo.
+  const canLeave = () => {
+    const fields = ref.current?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("form input, form textarea") ?? [];
+    return ![...fields].some((f) => f.value !== f.defaultValue) || confirm("Tienes algo sin guardar. ¿Cerrar de todos modos?");
+  };
+  return (
+    <dialog
+      ref={ref}
+      aria-label="Revisar evento"
+      onClose={onClose}
+      onCancel={(ev) => !canLeave() && ev.preventDefault()}
+      className="m-0 flex h-dvh max-h-none w-full max-w-none flex-col bg-white text-coal backdrop:bg-black/80 sm:m-auto sm:h-auto sm:max-h-[90dvh] sm:max-w-2xl"
+    >
+      <div className="flex items-center justify-between border-b-2 border-coal/15 ps-5">
+        <p className="font-semibold">{position}</p>
+        <button type="button" onClick={() => canLeave() && ref.current?.close()} className="flex min-h-13 cursor-pointer items-center gap-1 px-5 font-semibold">
+          Cerrar <X className="size-5" aria-hidden />
+        </button>
+      </div>
+      {children}
+    </dialog>
+  );
+}
+
+const weekday = new Intl.DateTimeFormat("es-CO", { weekday: "short", timeZone: "America/Bogota" });
+
+function EventRow({ e, mine, stale, changes, onOpen }: { e: CalendarEvent; mine?: Review; stale: boolean; changes: number; onOpen: () => void }) {
+  const status = !mine ? "Sin revisar" : stale ? "Cambió, revísalo" : mine.vote === "OK" ? "Me sirve" : "Cambiaría algo";
+  const end = lastDay(e);
+  return (
+    <li>
+      <button type="button" onClick={onOpen} className="grid w-full cursor-pointer grid-cols-[3.25rem_minmax(0,1fr)_auto] items-center gap-3 border-2 border-coal/15 bg-white p-3 text-start wrap-anywhere hover:border-coal">
+        <span className={cn("grid place-items-center self-stretch py-1 text-center", tone(e))}>
+          <span>
+            <span className="block text-sm font-semibold capitalize">{weekday.format(e.startsAt).replace(".", "")}</span>
+            <span className="st-title block text-2xl">{Number(dayOf(e.startsAt).slice(8))}</span>
+          </span>
+        </span>
+        <span>
+          <span className="block text-sm text-ash">
+            {e.type === "CULTO" ? (e.format ?? "Culto") : TYPE_LABEL[e.type]}, {formatTime(e.startsAt)}
+            {end !== dayOf(e.startsAt) && `, hasta el ${Number(end.slice(8))}`}
+          </span>
+          <b className="block text-lg leading-tight">{e.title}</b>
+          {(needsRoles(e) || e.preacher || e.host) && (
+            <span className="mt-1 flex flex-wrap gap-x-4 text-sm">
+              {(
+                [
+                  ["Predica", e.preacher],
+                  ["Dirige", e.host],
+                ] as const
+              ).map(([label, who]) => (
+                <span key={label}>
+                  {label}: {who ? <b>{who}</b> : <span className="text-rust">por definir</span>}
+                </span>
+              ))}
+            </span>
+          )}
+          <span className={cn("mt-1 flex flex-wrap items-center gap-x-3 text-sm", mine && !stale ? "text-ash" : "font-semibold text-rust")}>
+            {status}
+            {changes > 0 && (
+              <span className="flex items-center gap-1 text-ash">
+                <MessageSquare className="size-4" aria-hidden /> {changes} por conversar
+              </span>
+            )}
+          </span>
+        </span>
+        <span aria-hidden className={cn("grid size-8 place-items-center border-2", !mine || stale ? "border-coal/30" : mine.vote === "OK" ? "border-[#1f7a3a] bg-[#1f7a3a] text-white" : "border-coal bg-coin")}>
+          {mine && !stale && (mine.vote === "OK" ? <Check className="size-5" /> : <MessageSquare className="size-4" />)}
+        </span>
+      </button>
     </li>
   );
 }
@@ -320,7 +463,7 @@ function Mottos({ me, mottos, team, name }: { me: string; mottos: Motto[]; team:
   const [adding, setAdding] = useState(false);
   const { state, mine, votes, best, toggle } = useVote(me, team, "mottoId", voteMotto);
   return (
-    <section className="bg-blaze text-coal">
+    <section id="lema" className="bg-blaze text-coal">
       <div className="mx-auto max-w-6xl px-5 py-10">
         <h2 className="st-title text-4xl">¿Cuál es nuestro lema?</h2>
         <p className="mb-5 mt-2 max-w-[60ch] font-semibold">La palabra es STAMINA. Falta la frase que la acompaña. Tienes un voto y puedes cambiarlo cuando quieras.</p>
@@ -585,7 +728,11 @@ export function Calendar({
   logos: Logo[];
 }) {
   const [month, setMonth] = useState(0);
-  const [onlyMissing, setOnlyMissing] = useState(false);
+  const [filter, setFilter] = useState<"month" | "missing" | "roles">("month");
+  // La fila se queda como estaba al abrir: revisar un evento no mueve los demás.
+  const [viewing, setViewing] = useState<{ id: string; ids: string[]; roles?: boolean } | null>(null);
+  const schedule = useRef<HTMLElement>(null);
+  const strip = useRef<HTMLDivElement>(null);
   const [adding, setAdding] = useState(false);
   const all = useSave(() => {});
   // El check se pinta al tocarlo; si el servidor falla, vuelve a como estaba.
@@ -601,47 +748,109 @@ export function Calendar({
   const missing = (e: CalendarEvent) => !mineOf(e.id) || isStale(e, mineOf(e.id), me);
 
   const inMonth = events.filter((e) => monthOf(e) === month);
-  const shown = onlyMissing ? inMonth.filter(missing) : inMonth;
+  const pendingReview = events.filter(missing);
+  const pendingRoles = events.filter(lacksRoles);
+  const shown = filter === "missing" ? pendingReview : filter === "roles" ? pendingRoles : inMonth;
   const unseen = inMonth.filter((e) => !mineOf(e.id));
-  const done = events.filter((e) => mineOf(e.id)).length;
+  const done = events.length - pendingReview.length;
   const series = SERIES[Math.floor(month / 3)];
   const offset = (new Date(2027, month, 1).getDay() + 6) % 7;
   const days = new Date(2027, month + 1, 0).getDate();
+  const holidays = Object.entries(HOLIDAYS).filter(([d]) => Number(d.slice(5, 7)) - 1 === month);
   const visible = new Set(events.map((e) => e.id));
   const changes = events.flatMap((e) => (byEvent.get(e.id) ?? []).filter((r) => r.vote === "CHANGE").map((r) => ({ e, r })));
+  const self = team.find((t) => t.id === me);
 
-  const go = (e: CalendarEvent) => {
-    setMonth(monthOf(e));
-    setOnlyMissing(false);
-    requestAnimationFrame(() => document.getElementById(e.id)?.scrollIntoView({ block: "center" }));
+  useEffect(() => {
+    const bar = strip.current;
+    const chip = bar?.children[month] as HTMLElement | undefined;
+    if (bar && chip) bar.scrollTo({ left: chip.offsetLeft - (bar.clientWidth - chip.clientWidth) / 2, behavior: "smooth" });
+  }, [month]);
+
+  const toTop = () => {
+    if (schedule.current && schedule.current.getBoundingClientRect().top < 0) schedule.current.scrollIntoView();
   };
+  const pickMonth = (m: number) => {
+    setMonth(m);
+    setFilter("month");
+    toTop();
+  };
+  const allIds = events.map((e) => e.id);
+  const open = (e: CalendarEvent, ids = allIds, roles = false) => {
+    if (filter === "month") setMonth(monthOf(e));
+    setViewing({ id: e.id, ids, roles });
+  };
+
+  const current = viewing && events.find((e) => e.id === viewing.id);
+  const queue = viewing ? viewing.ids.flatMap((id) => events.find((e) => e.id === id) ?? []) : [];
+  const at = queue.findIndex((e) => e.id === viewing?.id);
+  const show = (e: CalendarEvent | undefined) => (e && viewing ? () => open(e, viewing.ids, viewing.roles) : undefined);
+
+  const row = (e: CalendarEvent) => (
+    <EventRow
+      key={e.id}
+      e={e}
+      mine={mineOf(e.id)}
+      stale={isStale(e, mineOf(e.id), me)}
+      changes={(byEvent.get(e.id) ?? []).filter((r) => r.vote === "CHANGE").length}
+      onOpen={() => open(e, filter === "month" ? allIds : shown.map((x) => x.id), filter === "roles")}
+    />
+  );
 
   return (
     <>
-      <section className="mx-auto max-w-6xl px-5 pb-10 pt-6">
+      <section className="mx-auto max-w-6xl px-5 pb-8 pt-4">
         <h1 className="st-title text-4xl sm:text-6xl">Calendario STAMINA 2027</h1>
-        <p className="mt-3 max-w-[62ch] text-lg text-smoke">
-          <b className="text-bone">STAMINA</b> significa resistencia: el aguante para seguir firmes hasta el final. Esta es la propuesta del año. Lee qué
-          queremos lograr con cada evento y marca <b className="text-bone">Me sirve</b> o <b className="text-bone">Cambiaría algo</b>.
+        <p className="mt-2 max-w-[62ch] text-lg text-smoke">
+          Mira cada evento y marca <b className="text-bone">Me sirve</b> o <b className="text-bone">Cambiaría algo</b>. Tienes hasta el{" "}
+          <b className="text-coin">{TEAM_DEADLINE}</b>.
         </p>
-        <p className="mt-4 inline-block bg-coin px-3 py-2 text-lg font-semibold text-coal">Tienes hasta el {TEAM_DEADLINE} para votar y responder.</p>
-        <div className="mt-6 flex items-center">
-          <div className="grid flex-1 grid-cols-4 gap-1.5 border-4 border-bone p-1.5 lg:grid-cols-12">
+        <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
+          {pendingReview.length > 0 && (
+            <button type="button" onClick={() => open(pendingReview[0])} className="min-h-13 cursor-pointer bg-blaze px-6 text-lg font-bold text-coal hover:bg-coin">
+              {done === 0 ? "Empezar a revisar" : "Seguir revisando"}
+            </button>
+          )}
+          <p role="status" className="font-semibold">
+            {pendingReview.length === 0 && done > 0 ? "Ya revisaste todo el año. ¡Gracias!" : `Vas en ${done} de ${events.length}. Se guarda solo.`}
+          </p>
+        </div>
+        <nav aria-label="Votaciones" className="mt-4 flex flex-wrap items-center gap-x-5">
+          <span className="text-smoke">También vota:</span>
+          {(
+            [
+              ["#lema", "Lema", self?.mottoId],
+              ["#colores", "Colores", self?.paletteId],
+              ["#logos", "Logo", self?.logoId],
+            ] as const
+          ).map(([href, label, voted]) => (
+            <a key={href} href={href} className="flex min-h-11 items-center gap-1 font-semibold underline underline-offset-4 hover:text-coin">
+              {label}
+              {voted && <Check className="size-5 text-coin" aria-label="ya votaste" />}
+            </a>
+          ))}
+        </nav>
+      </section>
+
+      <main ref={schedule} className="bg-bone text-coal">
+        <div className="sticky top-0 z-10 bg-coal text-bone">
+          <div ref={strip} role="group" aria-label="Meses" className="relative mx-auto flex max-w-6xl gap-1.5 overflow-x-auto px-5 py-2 [scrollbar-width:none]">
             {MONTHS.map((m, i) => {
               const list = events.filter((e) => monthOf(e) === i);
-              const seen = list.filter((e) => mineOf(e.id)).length;
+              const seen = list.filter((e) => !missing(e)).length;
               const full = list.length > 0 && seen === list.length;
+              const active = filter === "month" && i === month;
               return (
                 <button
                   key={m}
                   type="button"
-                  aria-pressed={i === month}
+                  aria-pressed={active}
                   aria-label={`${m}: revisaste ${seen} de ${list.length}`}
-                  onClick={() => setMonth(i)}
-                  className={cn("relative grid min-h-16 cursor-pointer place-content-center overflow-hidden bg-coal-soft text-center", full && "text-coal", i === month && "outline-4 -outline-offset-4 outline-bone")}
+                  onClick={() => pickMonth(i)}
+                  className={cn("relative grid min-h-14 min-w-16 flex-1 cursor-pointer place-content-center overflow-hidden bg-coal-soft text-center", full && "text-coal", active && "outline-4 -outline-offset-4 outline-bone")}
                 >
                   <span className={cn("absolute inset-x-0 bottom-0", full ? "bg-coin" : "bg-rust")} style={{ height: `${list.length ? (seen / list.length) * 100 : 0}%` }} />
-                  <span className="st-title relative text-lg">{m.slice(0, 3)}</span>
+                  <span className="st-title relative">{m.slice(0, 3)}</span>
                   <span className="relative text-sm font-semibold">
                     {seen}/{list.length}
                   </span>
@@ -649,98 +858,142 @@ export function Calendar({
               );
             })}
           </div>
-          <span className="h-11 w-2.5 shrink-0 bg-bone" />
         </div>
-        <p role="status" className="mt-4 font-semibold">
-          {done === events.length && done > 0 ? "Ya revisaste todo el año. ¡Gracias!" : `Has revisado ${done} de ${events.length}. Se guarda solo cada vez que marcas.`}
-        </p>
-      </section>
+
+        <div className="mx-auto max-w-6xl px-5 py-6">
+          <div role="group" aria-label="Qué eventos ver" className="mb-6 flex flex-wrap gap-2">
+            {(
+              [
+                ["month", "Por mes"],
+                ["missing", `Me faltan (${pendingReview.length})`],
+                ["roles", `Sin quién predique o dirija (${pendingRoles.length})`],
+              ] as const
+            ).map(([value, label]) => (
+              <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)} className={cn(button, "text-start", filter === value && "bg-coal text-bone")}>
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className={cn("grid items-start gap-8", filter === "month" && "lg:grid-cols-[minmax(0,1fr)_22rem]")}>
+            <div>
+              {filter === "month" ? (
+                <>
+                  <h2 className="st-title text-4xl">{MONTHS[month]} 2027</h2>
+                  <p className="mb-4 text-ash">
+                    Serie: {series.name}
+                    {holidays.length > 0 && `. Festivos: ${holidays.map(([d, n]) => `${Number(d.slice(8))} (${n})`).join(", ")}`}
+                  </p>
+                  {inMonth.length === 0 && <p className="py-8 text-ash">No hay eventos en este mes.</p>}
+                  <ul className="grid gap-2">{inMonth.map(row)}</ul>
+                </>
+              ) : (
+                <>
+                  {shown.length === 0 && <p className="py-8 text-lg">{filter === "missing" ? "No te falta nada por revisar. ¡Gracias!" : "Todos los cultos ya tienen quién predica y quién dirige."}</p>}
+                  <div className="grid gap-6">
+                    {MONTHS.map((m, i) => {
+                      const list = shown.filter((e) => monthOf(e) === i);
+                      return (
+                        list.length > 0 && (
+                          <section key={m}>
+                            <h2 className="st-title mb-2 text-2xl">{m}</h2>
+                            <ul className="grid gap-2">{list.map(row)}</ul>
+                          </section>
+                        )
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+
+              {filter === "month" && (
+                <>
+                  <div className="mt-4 flex flex-wrap items-center gap-2">
+                    <button type="button" onClick={() => setAdding(true)} className={button}>
+                      Agregar evento
+                    </button>
+                    {unseen.length > 0 && (
+                      <button type="button" disabled={all.pending} onClick={() => all.run(() => approveAll(unseen.map((e) => e.id)))} className={button}>
+                        Todo el mes me sirve
+                      </button>
+                    )}
+                    {all.state.error && <Result state={all.state} />}
+                  </div>
+                  {adding && (
+                    <div className="mt-4 border-2 border-coal bg-white p-5">
+                      <h3 className="st-title mb-4 text-2xl">Evento nuevo</h3>
+                      <ProposalForm key={month} month={month} done={() => setAdding(false)} />
+                    </div>
+                  )}
+                  <div className="mt-6 flex justify-between font-semibold">
+                    <button type="button" disabled={month === 0} onClick={() => pickMonth(month - 1)} className="flex min-h-11 cursor-pointer items-center gap-1 capitalize disabled:invisible">
+                      <ChevronLeft aria-hidden /> {MONTHS[month - 1]}
+                    </button>
+                    <button type="button" disabled={month === 11} onClick={() => pickMonth(month + 1)} className="flex min-h-11 cursor-pointer items-center gap-1 capitalize disabled:invisible">
+                      {MONTHS[month + 1]} <ChevronRight aria-hidden />
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+
+            {filter === "month" && (
+              <div className="sticky top-24 hidden grid-cols-7 gap-1 border-2 border-coal/15 bg-white p-3 lg:grid">
+                {["Lu", "Ma", "Mi", "Ju", "Vi", "Sá", "Do"].map((d) => (
+                  <b key={d} className="py-1 text-center text-sm">
+                    {d}
+                  </b>
+                ))}
+                {Array.from({ length: offset }, (_, i) => (
+                  <span key={`v${i}`} />
+                ))}
+                {Array.from({ length: days }, (_, i) => {
+                  const day = `2027-${String(month + 1).padStart(2, "0")}-${String(i + 1).padStart(2, "0")}`;
+                  const e = events.find((x) => dayOf(x.startsAt) <= day && lastDay(x) >= day);
+                  return e ? (
+                    <button key={day} type="button" title={e.title} aria-label={`${i + 1}: ${e.title}`} onClick={() => open(e)} className={cn("min-h-11 cursor-pointer font-bold outline-offset-2 hover:outline-2", tone(e))}>
+                      {i + 1}
+                    </button>
+                  ) : (
+                    <span key={day} title={HOLIDAYS[day]} className={cn("grid min-h-11 place-items-center", HOLIDAYS[day] ? "font-semibold text-rust" : "text-ash")}>
+                      {i + 1}
+                    </span>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      </main>
+
+      {viewing && current && (
+        <EventDialog position={`${at + 1} de ${queue.length}`} onClose={() => setViewing(null)}>
+          <EventDetail
+            key={current.id}
+            e={current}
+            me={me}
+            team={team}
+            name={name}
+            reviews={byEvent.get(current.id) ?? []}
+            startWith={viewing.roles && lacksRoles(current) ? "roles" : null}
+            allDone={pendingReview.length === 0}
+            onPrev={show(queue[at - 1])}
+            onNext={show(queue[at + 1])}
+            onApproved={() => {
+              const rest = [...queue.slice(at + 1), ...queue.slice(0, at)];
+              show(rest.find(missing))?.();
+            }}
+            vote={(v, note = "") => {
+              setMine({ eventId: current.id, vote: v, note });
+              return reviewEvent(current.id, v, note);
+            }}
+          />
+        </EventDialog>
+      )}
 
       <Mottos me={me} mottos={mottos} team={team} name={name} />
       <Palettes me={me} team={team} name={name} />
       <Logos me={me} logos={logos} team={team} name={name} />
-
-      <main className="bg-bone text-coal">
-        <div className="mx-auto max-w-6xl px-5 py-10">
-          <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <h2 className="st-title text-4xl">{MONTHS[month]} 2027</h2>
-              <p className="text-ash">Serie: {series.name}</p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button type="button" aria-pressed={onlyMissing} onClick={() => setOnlyMissing(!onlyMissing)} className={cn(button, onlyMissing && "bg-coin")}>
-                Solo lo que me falta
-              </button>
-              {unseen.length > 0 && (
-                <button type="button" disabled={all.pending} onClick={() => all.run(() => approveAll(unseen.map((e) => e.id)))} className={button}>
-                  Todo el mes me sirve
-                </button>
-              )}
-              <button type="button" onClick={() => setAdding(true)} className={cn(button, "border-blaze bg-blaze")}>
-                Agregar evento
-              </button>
-              {all.state.error && <Result state={all.state} />}
-            </div>
-          </div>
-
-          {adding && (
-            <div className="mb-6 border-2 border-coal bg-white p-5">
-              <h3 className="st-title mb-4 text-2xl">Evento nuevo</h3>
-              <ProposalForm key={month} month={month} done={() => setAdding(false)} />
-            </div>
-          )}
-
-          <div className="grid grid-cols-7 gap-0.5 border-2 border-bone-deep bg-bone-deep">
-            {["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"].map((d) => (
-              <b key={d} className="bg-bone py-1.5 text-center text-sm">
-                {d}
-              </b>
-            ))}
-            {Array.from({ length: Math.ceil((offset + days) / 7) * 7 }, (_, i) => {
-              const n = i - offset + 1;
-              if (n < 1 || n > days) return <span key={i} className="bg-bone" />;
-              const day = `2027-${String(month + 1).padStart(2, "0")}-${String(n).padStart(2, "0")}`;
-              const holiday = HOLIDAYS[day];
-              return (
-                <div key={i} className="min-h-15 min-w-0 bg-white p-1 sm:min-h-24 sm:p-1.5">
-                  <span className={cn("block text-center text-sm font-semibold sm:text-start", holiday ? "text-rust" : "text-ash")}>
-                    {n} {holiday && <span className="hidden font-normal sm:inline">{holiday}</span>}
-                  </span>
-                  {events
-                    .filter((e) => dayOf(e.startsAt) <= day && lastDay(e) >= day)
-                    .map((e) => (
-                      <button
-                        key={e.id}
-                        type="button"
-                        aria-label={`${e.title}, día ${n}`}
-                        onClick={() => go(e)}
-                        className={cn("mt-1 block min-h-7 w-full cursor-pointer text-start text-sm leading-tight font-semibold sm:p-1.5", tone(e))}
-                      >
-                        <span className="hidden sm:line-clamp-3">{e.title}</span>
-                      </button>
-                    ))}
-                </div>
-              );
-            })}
-          </div>
-
-          {shown.length === 0 && <p className="py-8 text-ash">{onlyMissing ? "No te falta nada en este mes." : "No hay eventos en este mes."}</p>}
-          <ul className="mt-6 grid gap-5 lg:grid-cols-2">
-            {shown.map((e) => (
-              <EventCard
-                key={e.id}
-                e={e}
-                me={me}
-                name={name}
-                reviews={byEvent.get(e.id) ?? []}
-                vote={(v, note = "") => {
-                  setMine({ eventId: e.id, vote: v, note });
-                  return reviewEvent(e.id, v, note);
-                }}
-              />
-            ))}
-          </ul>
-        </div>
 
         <section className="bg-bone-deep">
           <div className="mx-auto grid max-w-6xl gap-10 px-5 py-12 md:grid-cols-2">
@@ -776,7 +1029,7 @@ export function Calendar({
               <ul className="divide-y divide-coal/15">
                 {changes.map(({ e, r }) => (
                   <li key={e.id + r.teamId}>
-                    <button type="button" onClick={() => go(e)} className="w-full cursor-pointer py-3 text-start wrap-anywhere">
+                    <button type="button" onClick={() => open(e)} className="w-full cursor-pointer py-3 text-start wrap-anywhere">
                       <b className="block">
                         {e.title} · {formatLong(e.startsAt)}
                       </b>
@@ -788,7 +1041,6 @@ export function Calendar({
             </div>
           </div>
         </section>
-      </main>
     </>
   );
 }
